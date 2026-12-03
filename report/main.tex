@@ -1,12 +1,14 @@
 % !TeX program = xelatex
 % Báo cáo bài tập lớn BT05. Biên dịch bằng XeLaTeX (chạy 2 lần để có mục lục và tham chiếu).
-\documentclass[12pt,a4paper]{report}
+\documentclass[12pt,a4paper,twoside]{report}
 
 \usepackage{fontspec}
 \setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
 % Font chữ đều phải đủ ký tự tiếng Việt (DejaVu Sans Mono thiếu nhiều chữ có dấu)
 \setmonofont{texgyrecursor}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic, Scale=0.85, UprightFeatures={FakeBold=1.2}]
-\usepackage[left=3cm,right=2cm,top=2.5cm,bottom=2.5cm]{geometry}
+% In hai mặt: lề trong (gáy) 3 cm, lề ngoài 2 cm, đổi bên giữa trang lẻ và trang chẵn
+\usepackage[inner=3cm,outer=2cm,top=2.5cm,bottom=2.5cm]{geometry}
+\raggedbottom
 \usepackage{setspace}
 \onehalfspacing
 \usepackage{indentfirst}
@@ -41,7 +43,7 @@
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \DefineVerbatimEnvironment{lenh}{Verbatim}{fontsize=\footnotesize, frame=single, breaklines=true, breakanywhere=true}
-\newcommand{\tepma}[1]{\VerbatimInput[fontsize=\scriptsize, frame=single, numbers=left, breaklines=true, breakanywhere=true, tabsize=4]{#1}}
+\newcommand{\tepma}[1]{\VerbatimInput[fontsize=\scriptsize, frame=single, numbers=left, xleftmargin=8mm, breaklines=true, breakanywhere=true, tabsize=4]{#1}}
 \emergencystretch=3em
 
 % ====== THÔNG TIN ======
@@ -85,6 +87,9 @@ Hướng luận án: & \emph{Multimodal Medical Reasoning for Chest X-rays} \\
 {\bfseries HÀ NỘI, 2026\par}
 \end{titlepage}
 
+% Mặt sau tờ bìa để trắng, phần đầu bắt đầu ở mặt trước tờ mới
+\null\thispagestyle{empty}\newpage
+
 \pagenumbering{roman}
 \tableofcontents
 \listoffigures
@@ -109,7 +114,9 @@ CXR & Chest X-ray -- ảnh X-quang ngực \\
 \bottomrule
 \end{tabularx}
 
+% Nội dung chính bắt đầu ở trang phải, nhờ đó số trang lẻ luôn nằm ở mặt trước
 \clearpage
+{\pagestyle{empty}\cleardoublepage}
 \pagenumbering{arabic}
 \input{chapters/mo_dau}
 \input{chapters/chuong1}
