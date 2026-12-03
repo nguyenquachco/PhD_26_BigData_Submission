@@ -1,0 +1,122 @@
+% !TeX program = xelatex
+% Báo cáo bài tập lớn BT05. Biên dịch bằng XeLaTeX (chạy 2 lần để có mục lục và tham chiếu).
+\documentclass[12pt,a4paper]{report}
+
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+% Font chữ đều phải đủ ký tự tiếng Việt (DejaVu Sans Mono thiếu nhiều chữ có dấu)
+\setmonofont{texgyrecursor}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic, Scale=0.85, UprightFeatures={FakeBold=1.2}]
+\usepackage[left=3cm,right=2cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{indentfirst}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{array,booktabs,longtable,tabularx,multirow}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=1.2cm}
+\usepackage{fancyvrb}
+\usepackage{fvextra}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+
+% Tên tiếng Việt cho các mục tự sinh
+\renewcommand{\contentsname}{MỤC LỤC}
+\renewcommand{\listfigurename}{DANH MỤC HÌNH}
+\renewcommand{\listtablename}{DANH MỤC BẢNG}
+\renewcommand{\chaptername}{CHƯƠNG}
+\renewcommand{\appendixname}{PHỤ LỤC}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\bibname}{TÀI LIỆU THAM KHẢO}
+
+% \NewDocumentCommand tạo lệnh bền vững, dùng được trong chú thích và tiêu đề
+\NewDocumentCommand{\code}{m}{\texttt{\detokenize{#1}}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\DefineVerbatimEnvironment{lenh}{Verbatim}{fontsize=\footnotesize, frame=single, breaklines=true, breakanywhere=true}
+\newcommand{\tepma}[1]{\VerbatimInput[fontsize=\scriptsize, frame=single, numbers=left, breaklines=true, breakanywhere=true, tabsize=4]{#1}}
+\emergencystretch=3em
+
+% ====== THÔNG TIN ======
+\newcommand{\hovaten}{Nguyễn Quách Cơ}
+\newcommand{\mahocvien}{ }
+\newcommand{\giangvien}{GV. TS Phan Quốc Yên}
+\newcommand{\lop}{Nghiên cứu sinh Khóa 46 - Chuyên ngành Khoa học máy tính}
+
+\begin{document}
+
+\begin{titlepage}
+% Khung viền đôi quanh trang bìa. Mép trái chừa rộng hơn để đóng gáy.
+% Cần biên dịch 2 lần để khung đúng vị trí (latexmk tự làm).
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width=2.2pt]
+    ([xshift=2cm, yshift=-1.5cm]current page.north west) rectangle
+    ([xshift=-1cm, yshift=1.5cm]current page.south east);
+  \draw[line width=0.7pt]
+    ([xshift=2.15cm, yshift=-1.65cm]current page.north west) rectangle
+    ([xshift=-1.15cm, yshift=1.65cm]current page.south east);
+\end{tikzpicture}%
+\centering
+{\bfseries HỌC VIỆN KỸ THUẬT QUÂN SỰ\\ VIỆN CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG\par}
+\vspace{1cm}
+\includegraphics[width=3.8cm]{images/logo.png}\par
+\vspace{1.2cm}
+{\Large\bfseries BÁO CÁO BÀI TẬP TỔNG HỢP\par}
+{\large Học phần: Phân tích dữ liệu lớn\par}
+\vspace{1.2cm}
+{\large Đề tài BT05:\par}
+\vspace{0.3cm}
+{\LARGE\bfseries PHÂN TÍCH DỮ LIỆU Y TẾ BỆNH VIỆN\\[4pt] VỚI HIVE UDF\par}
+\vspace{1.8cm}
+\begin{tabular}{ll}
+Học viên: & \hovaten \\
+Lớp: & \lop \\
+Giảng viên: & \giangvien \\
+Hướng luận án: & \emph{Multimodal Medical Reasoning for Chest X-rays} \\
+\end{tabular}
+\vfill
+{\bfseries HÀ NỘI, 2026\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter*{DANH MỤC TỪ VIẾT TẮT}
+\addcontentsline{toc}{chapter}{DANH MỤC TỪ VIẾT TẮT}
+\noindent\begin{tabularx}{\textwidth}{lY}
+\toprule
+Từ viết tắt & Ý nghĩa \\
+\midrule
+HDFS & Hadoop Distributed File System -- hệ thống tệp phân tán \\
+YARN & Yet Another Resource Negotiator -- bộ quản lý tài nguyên của Hadoop \\
+HS2 & HiveServer2 -- dịch vụ nhận truy vấn HiveQL \\
+ORC & Optimized Row Columnar -- định dạng lưu trữ theo cột \\
+UDF & User Defined Function -- hàm do người dùng định nghĩa \\
+ETL / ELT & Trích xuất, biến đổi, nạp dữ liệu \\
+ICD-10 & Phân loại quốc tế về bệnh tật, phiên bản 10 \\
+DAG & Directed Acyclic Graph -- đồ thị có hướng không chu trình \\
+IQR & Interquartile Range -- khoảng tứ phân vị \\
+CXR & Chest X-ray -- ảnh X-quang ngực \\
+\bottomrule
+\end{tabularx}
+
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/mo_dau}
+\input{chapters/chuong1}
+\input{chapters/chuong2}
+\input{chapters/chuong3}
+\input{chapters/chuong4}
+\input{chapters/ket_luan}
+\input{chapters/tai_lieu}
+\input{chapters/phu_luc}
+\end{document}

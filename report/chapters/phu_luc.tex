@@ -1,0 +1,107 @@
+\appendix
+\chapter{CÀI ĐẶT, VẬN HÀNH VÀ CẤU HÌNH}
+\section{Thứ tự cài đặt và khởi chạy}
+\begin{center}
+\begin{tabular}{clll}
+\toprule \# & Máy & Cài đặt (một lần) & Khởi chạy \\ \midrule
+1 & postgres & \code{setup-postgres.sh} & \code{start-postgres.sh} \\
+2 & master & \code{setup-master.sh} & \code{start-master.sh} \\
+3 & worker1..3 & \code{setup-worker.sh} & \code{start-worker.sh} \\
+4 & hiveserver2 & \code{setup-hiveserver2.sh} & \code{start-hiveserver2.sh} \\
+5 & superset & \code{setup-superset.sh} & \code{start-superset.sh} \\
+6 & client & \code{setup-client.sh} & \code{start-client.sh} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Các script \code{start-*.sh} nhận thêm tham số \code{stop}, \code{status}, \code{restart}.
+
+\section{Địa chỉ giao diện trên máy chủ}
+\begin{lenh}
+http://localhost:9870     HDFS NameNode
+http://localhost:8088     YARN ResourceManager
+http://localhost:19888    JobHistory
+http://localhost:10002    HiveServer2
+http://localhost:8089     Superset
+http://localhost:8501     Ứng dụng Streamlit
+\end{lenh}
+
+\section{Bộ lệnh thường dùng}
+\begin{lenh}
+./run.sh                                   # chạy ứng dụng (cổng 8501)
+.venv/bin/python data_gen/gen_medical_data.py --help
+bash udf_java/build.sh                     # trên hiveserver2: biên dịch, test, đóng gói
+\end{lenh}
+
+\chapter{SCHEMA, TRUY VẤN VÀ MÃ NGUỒN QUAN TRỌNG}
+\section{Mẫu định nghĩa bảng staging và bảng ORC}
+\begin{lenh}
+CREATE EXTERNAL TABLE IF NOT EXISTS stg_benh_nhan (ma_benh_nhan STRING, ...)
+ROW FORMAT SERDE 'org.apache.hadoop.hive.serde2.OpenCSVSerde'
+STORED AS TEXTFILE
+LOCATION '/data/medical/raw/${hivevar:ten_csdl}/benh_nhan'
+TBLPROPERTIES ('skip.header.line.count' = '1');
+
+CREATE TABLE IF NOT EXISTS benh_nhan (ma_benh_nhan STRING, ..., ngay_dang_ky DATE)
+PARTITIONED BY (nam INT, thang INT)
+STORED AS ORC TBLPROPERTIES ('orc.compress' = 'SNAPPY');
+\end{lenh}
+
+\section{Phân tích 1: top 10 bệnh}
+\tepma{code/top10_diseases.hql}
+\section{Phân tích 2: thời gian nằm viện}
+\tepma{code/avg_length_of_stay.hql}
+\section{Phân tích 3: tái nhập viện}
+\tepma{code/readmission_30_days.hql}
+\section{Phân tích 4: xếp hạng chi phí}
+\tepma{code/top_cost_patients.hql}
+\section{Phát hiện chi phí bất thường}
+\tepma{code/abnormal_costs.hql}
+\section{Bảng tổng hợp cho dashboard}
+\tepma{code/dashboard_tables.hql}
+\section{Báo cáo tháng}
+\tepma{code/monthly_report.hql}
+\section{Hàm UDF}
+\tepma{code/IcdVn.java}
+\section{Unit test của UDF}
+\tepma{code/IcdVnTest.java}
+\section{Script biên dịch và đóng gói}
+\tepma{code/build.sh}
+
+\chapter{KẾT QUẢ CHẠY VÀ ẢNH GIAO DIỆN HỆ THỐNG}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.75\textwidth]{images/hdfs.png}
+\caption{Trang tổng quan HDFS NameNode}\label{fig:hdfs}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.9\textwidth]{images/yarn.png}
+\caption{Trang thông tin cụm YARN: 3 nút hoạt động, 11 ứng dụng đã hoàn thành tại thời điểm chụp}\label{fig:yarn}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.9\textwidth]{images/hiveserver2.png}
+\caption{Giao diện HiveServer2: phiên làm việc và truy vấn trên Tez}\label{fig:hs2}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.85\textwidth]{images/jobhistory.png}
+\caption{JobHistory của MapReduce trống vì mọi truy vấn chạy bằng Tez; ứng dụng Tez theo dõi trên YARN}\label{fig:jobhistory}
+\end{figure}
+
+\chapter{MÃ NGUỒN, DỮ LIỆU VÀ DANH MỤC BÀN GIAO}
+\begin{itemize}
+\item \textbf{Mã nguồn:} thư mục dự án \code{FinalProject} (quản lý bằng Git). Repository nộp bài:\\ \url{https://github.com/nguyenquachco/PhD_26_BigData_Submission.git}
+\item \textbf{Dữ liệu:} không đưa vào Git; sinh lại theo Mục 3.4.
+\item \textbf{Video demo:} đề bài yêu cầu demo trực tiếp; không dùng video thay thế.
+\end{itemize}
+\begin{center}
+\begin{tabularx}{\textwidth}{L{5.6cm}Y}
+\toprule Hạng mục bàn giao & Vị trí \\ \midrule
+HiveQL scripts & các tệp \code{*.hql} \\
+Mã nguồn UDF và unit test & \code{udf_java/} \\
+Bộ sinh dữ liệu và danh mục ICD-10 & \code{data_gen/}, \code{icd10_vi.csv} \\
+Ứng dụng web & \code{streamlit_app.py}, \code{hive_utils.py}, \code{monthly_report.py} \\
+Script dựng cụm & \code{ubuntu-cluster/} \\
+Dashboard Superset (ZIP) & \code{report/code/dashboard_export.zip} \\
+Dashboard Superset (YAML giải nén) & \code{dashboard_export/} \\
+Tài liệu kiến trúc, luồng dữ liệu & Chương 2 của báo cáo này \\
+\bottomrule
+\end{tabularx}
+\end{center}

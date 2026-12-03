@@ -1,0 +1,8 @@
+\begin{tikzpicture}
+\begin{axis}[xbar, width=11cm, height=12.5cm, bar width=7pt, xmin=0, xmax=14, enlarge y limits=0.03,
+  xlabel={Số ngày trung bình (nội trú và cấp cứu)}, ytick={0,...,21}, yticklabels={{Mắt},{Răng Hàm Mặt},{Khám bệnh},{Tai Mũi Họng},{Cơ xương khớp},{Da liễu},{Ngoại tiết niệu},{Chấn thương chỉnh hình},{Nội tiết},{Ngoại tổng hợp},{Sản phụ khoa},{Huyết học},{Nhi},{Ung bướu},{Tiêu hóa},{Nội tim mạch},{Truyền nhiễm},{Hô hấp},{Thận - Tiết niệu},{Thần kinh},{Tâm thần},{Hồi sức tích cực}},
+  tick label style={font=\scriptsize}, label style={font=\small},
+  nodes near coords, every node near coord/.append style={font=\tiny, /pgf/number format/.cd, fixed, precision=2, use comma}]
+\addplot[fill=cyan!60!black, draw=none] coordinates {(1.23,0) (2.69,1) (2.77,2) (2.82,3) (3.02,4) (3.11,5) (3.22,6) (3.47,7) (3.56,8) (3.77,9) (3.85,10) (4,11) (4.73,12) (4.86,13) (5.6,14) (5.8,15) (5.94,16) (6.45,17) (6.7,18) (9.25,19) (11.45,20) (11.98,21)};
+\end{axis}
+\end{tikzpicture}

@@ -1,0 +1,39 @@
+\chapter*{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+\addcontentsline{toc}{chapter}{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+\markboth{KẾT LUẬN}{KẾT LUẬN}
+
+\section*{Kết quả đạt được}
+Đề tài đã xây dựng một hệ thống chạy được từ tệp CSV đến dashboard: nạp khoảng 6,0 triệu dòng vào bảy bảng ORC (lần đo thời gian trước đó, 5,0 triệu dòng, mất khoảng 4,5 phút); UDF Java chuẩn hóa 756 cách ghi thành 130 mã bệnh và gắn tên tiếng Việt, vượt qua kiểm thử trên 15.844 mã; bốn phân tích và hai kiểm tra chất lượng khớp với phép tính độc lập; dashboard Superset kết nối trực tiếp Hive; ứng dụng web vận hành toàn bộ quy trình và tạo báo cáo tháng theo hẹn giờ, với số liệu CSV khớp phép tính độc lập.
+
+\section*{Đóng góp và hiểu biết rút ra}
+\begin{itemize}
+\item Phần mở rộng so với yêu cầu tối thiểu: ứng dụng điều phối có hủy tác vụ và hẹn giờ; script dựng cụm; bộ sinh dữ liệu tiếng Việt có đáp án lỗi để kiểm chứng định lượng.
+\item Chuẩn hóa mã bệnh ngay khi nạp là bắt buộc: nếu không, khoảng 28\% bản ghi chẩn đoán sẽ không khớp danh mục.
+\item Định dạng cột giảm dung lượng rõ rệt; ở quy mô nhỏ, lợi ích về thời gian khiêm tốn hơn nhiều.
+\item Kiểu dữ liệu có hệ quả đến tầng trực quan hóa (trường hợp \code{DECIMAL} làm lỗi heatmap).
+\item Khi đọc biểu đồ cần phân biệt số tuyệt đối với tỷ lệ, và chú ý mẫu số nhỏ.
+\end{itemize}
+
+\section*{Hạn chế}
+\begin{itemize}
+\item Dữ liệu giả lập; không rút ra được kết luận y khoa.
+\item Cụm giả lập trên một máy, thiếu RAM; chưa đánh giá khả năng mở rộng theo số nút.
+\item Nhiều loại lỗi cài sẵn chưa được xử lý.
+\item Chưa bảo mật; chưa phù hợp dữ liệu thật.
+\item Chưa có kiểm thử tự động cho các script HiveQL và ứng dụng; phép đối chiếu hiện chạy riêng.
+\item Mức sẵn sàng triển khai thực tế: nguyên mẫu phục vụ học tập.
+\end{itemize}
+
+\section*{Hướng phát triển}
+\subsection*{Hoàn thiện hệ thống}
+Bổ sung quy tắc cho thuốc, xét nghiệm, thanh toán; chuyển UDF sang \code{GenericUDF} và thêm tham số trả tên khối, chương; lập lịch bằng công cụ chuyên dụng (Airflow hoặc cron); nạp tăng dần; gộp tệp nhỏ; thêm xác thực và phân quyền; đo trên cụm thật với dữ liệu lớn hơn nhiều lần.
+
+\subsection*{Hướng gắn với luận án: suy luận y khoa đa phương thức trên ảnh X-quang ngực}
+Nội dung dưới đây là \textbf{đề xuất, chưa được thực hiện}.
+\begin{enumerate}
+\item \textbf{Kho chỉ mục đa phương thức:} lưu ảnh X-quang ngực trên HDFS hoặc kho đối tượng; thêm bảng ORC chứa đường dẫn ảnh, mã người bệnh, mã lượt khám, thời điểm chụp và báo cáo đọc ảnh. Nối với \code{nhap_vien}, \code{chan_doan_icd}, \code{xet_nghiem} để dựng bối cảnh lâm sàng cho từng ảnh.
+\item \textbf{Chọn cohort bằng HiveQL:} ví dụ các lượt có mã viêm phổi, suy tim hoặc lao kèm ảnh; mã ICD đã chuẩn hóa là điều kiện lọc và nguồn nhãn yếu.
+\item \textbf{Kiểm soát chất lượng và rò rỉ thông tin:} chỉ dùng dữ liệu có trước thời điểm chụp; chia tập theo người bệnh; khử định danh.
+\item \textbf{Tầng mô hình:} xử lý ảnh và huấn luyện hoặc đánh giá mô hình thị giác--ngôn ngữ y khoa (ví dụ theo hướng LLaVA-Med \cite{llavamed}) bằng Spark và GPU ngoài Hive; ghi câu trả lời, bằng chứng và điểm đánh giá trở lại bảng ORC để phân tích sai sót theo nhóm bệnh nhân.
+\item \textbf{Dữ liệu:} bộ dữ liệu hiện tại không có ảnh; bước tiếp theo là MIMIC-CXR \cite{mimiccxr} liên kết MIMIC-IV \cite{mimiciv}, tuân thủ thỏa thuận sử dụng dữ liệu của PhysioNet.
+\end{enumerate}

@@ -1,0 +1,207 @@
+\chapter{PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG}
+
+\section{Phân tích yêu cầu}
+\subsection{Yêu cầu chức năng}
+\begin{itemize}
+\item \textbf{Thu thập và nạp:} người dùng chọn một thư mục CSV trên máy của mình; mỗi thư mục con là một bảng.
+\item \textbf{Lưu trữ:} CSV thô trên HDFS; bảng ORC phân vùng năm/tháng.
+\item \textbf{Làm sạch:} đổi chuỗi rỗng thành NULL, ép kiểu, chuẩn hóa mã ICD-10 và gắn tên bệnh tiếng Việt.
+\item \textbf{Phân tích:} bốn phân tích R4--R7 và hai kiểm tra chất lượng R9.
+\item \textbf{Trả kết quả:} bảng kết quả cho dashboard; báo cáo tháng CSV, tạo thủ công hoặc hẹn giờ.
+\item \textbf{Trực quan hóa và cảnh báo:} dashboard Superset có bảng cảnh báo chi phí bất thường.
+\item \textbf{Vận hành:} xem cấu trúc và số dòng, xóa cơ sở dữ liệu có xác nhận, hủy tác vụ, xem nhật ký.
+\end{itemize}
+
+\subsection{Yêu cầu phi chức năng}
+\begin{itemize}
+\item \textbf{Quy mô:} tối thiểu 50.000 bệnh nhân và 500.000 lượt khám.
+\item \textbf{Độ trễ:} nạp theo lô trong vài phút; biểu đồ đọc từ bảng tổng hợp.
+\item \textbf{Mở rộng:} tên cơ sở dữ liệu là biến \code{hivevar:ten_csdl}; thêm bệnh viện không phải sửa script.
+\item \textbf{Tin cậy và phục hồi:} \code{CREATE ... IF NOT EXISTS}, \code{INSERT OVERWRITE}; HDFS nhân bản khối.
+\item \textbf{Tái lập:} script dựng cụm, bộ sinh dữ liệu có hạt giống cố định, unit test.
+\item \textbf{Giám sát:} nhật ký trong ứng dụng; giao diện web của HDFS, YARN, HiveServer2.
+\end{itemize}
+
+\subsection{Bảng truy vết yêu cầu}
+\begin{longtable}{L{0.9cm}L{5.1cm}L{4.4cm}L{3.3cm}}
+\caption{Truy vết: yêu cầu -- thành phần -- kiểm thử -- minh chứng}\label{tab:truyvet}\\
+\toprule Mã & Thành phần xử lý & Kịch bản kiểm thử & Minh chứng \\ \midrule \endfirsthead
+\toprule Mã & Thành phần xử lý & Kịch bản kiểm thử & Minh chứng \\ \midrule \endhead
+R1 & \code{create_tables.hql} & KT01: đếm dòng, số phân vùng, định dạng & Bảng \ref{tab:dulieu}; Hình \ref{fig:app-info} \\
+R2 & \code{IcdVn.java} & KT02: unit test trên toàn bộ 15.844 mã & Mục \ref{sec:udftest} \\
+R3 & \code{load_data.hql} & KT03: số mã không ánh xạ được so với pandas & Bảng \ref{tab:kt-icd} \\
+R4 & \code{top10_diseases.hql} & KT04: so số ca theo năm và toàn kỳ & Bảng \ref{tab:doichieu} \\
+R5 & \code{avg_length_of_stay.hql} & KT05: so trung bình của 22 khoa & Bảng \ref{tab:doichieu}; Hình \ref{fig:los} \\
+R6 & \code{readmission_30_days.hql} & KT06: so tử số, mẫu số của 22 khoa & Bảng \ref{tab:doichieu}, \ref{tab:tainhap} \\
+R7 & \code{top_cost_patients.hql} & KT07: so chi phí hạng 1 của mọi (khoa, tháng) & Bảng \ref{tab:doichieu} \\
+R8 & \code{monthly_report.hql} & KT08: tạo báo cáo một tháng, so với pandas & Bảng \ref{tab:doichieu}; Hình \ref{fig:app-report} \\
+R9 & \code{null_rate.hql}, \code{abnormal_costs.hql} & KT09: so với pandas và đáp án lỗi cài sẵn & Bảng \ref{tab:loicp} \\
+R10 & \code{dashboard_tables.hql}, Superset & KT10: dashboard hiển thị đủ ba thành phần bắt buộc & Hình \ref{fig:dashboard} \\
+\bottomrule
+\end{longtable}
+
+\section{Mô tả, nguồn gốc và khảo sát dữ liệu}
+\subsection{Nguồn dữ liệu}
+Dữ liệu do \code{data_gen/gen_medical_data.py} sinh bằng NumPy, chạy song song 10 phần, hạt giống mặc định 42; họ tên và số điện thoại do \code{vn_nhan_khau.py} tạo. Đề bài cho phép MIMIC-III demo hoặc dữ liệu tự tạo; phương án tự tạo được chọn để đạt quy mô yêu cầu, có tiếng Việt và biết trước mọi lỗi đã cài. Dữ liệu không đại diện cho người bệnh thật và các kết luận y khoa rút ra từ nó \textbf{không có giá trị thực tế}.
+
+Các quan hệ được mô phỏng có chủ đích: bệnh nền phụ thuộc tuổi và giới; chẩn đoán quyết định khoa; thuốc và xét nghiệm theo bệnh; tính mùa (sốt xuất huyết vào mùa mưa, bệnh hô hấp vào mùa lạnh); xác suất tái nhập viện theo bệnh. Mỗi người bệnh được theo dõi ba năm kể từ ngày đăng ký, ngày đăng ký rải từ trước 2021 đến cuối 2026, lượng bệnh nhân tăng nhẹ 4\%/năm, nhờ đó số lượt khám không bị dồn vào cuối kỳ. Giai đoạn mô phỏng kéo đến hết ngày 31/12/2026 nên một phần bản ghi cuối kỳ có ngày sau thời điểm viết báo cáo.
+
+Danh mục mã bệnh được trích từ phụ lục ICD-10 song ngữ (tệp PDF) của đề bài thành \code{icd10_vi.csv} gồm 15.844 mã. Danh mục không có mã A90, A91 mà dùng A97 cho sốt xuất huyết Dengue; bộ sinh dữ liệu được chỉnh theo và đối chiếu bắt buộc mọi mã với danh mục.
+
+\subsection{Quy mô và lược đồ}
+\begin{table}[htbp]
+\centering
+\caption{Quy mô bảy bảng nghiệp vụ trong cơ sở dữ liệu \code{benh_vien_demo}}\label{tab:dulieu}
+\small
+\begin{tabular}{lrrrrr}
+\toprule
+Bảng & Số dòng & Số cột$^{*}$ & Phân vùng & CSV (MB) & ORC (MB) \\
+\midrule
+\code{benh_nhan} & 55.000 & 10 & 106 & 6,42 & 3,00 \\
+\code{bac_si} & 3.000 & 8 & -- & 0,28 & 0,08 \\
+\code{nhap_vien} & 599.951 & 21 & 72 & 103,41 & 25,93 \\
+\code{chan_doan_icd} & 1.230.921 & 8 & 72 & 95,05 & 17,82 \\
+\code{don_thuoc} & 1.432.700 & 15 & 72 & 177,07 & 36,26 \\
+\code{xet_nghiem} & 2.089.936 & 12 & 73 & 217,93 & 43,62 \\
+\code{thanh_toan} & 598.714 & 20 & 72 & 100,55 & 23,94 \\
+\midrule
+Tổng & 6.010.222 & & & 700,71 & 150,64 \\
+\bottomrule
+\end{tabular}
+
+\footnotesize $^{*}$ Chưa tính hai cột phân vùng \code{nam}, \code{thang}. CSV tính theo dung lượng sau giải nén. 1 MB = $10^6$ byte, chưa tính nhân bản.
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize, e/.style={draw, rounded corners, align=center, minimum width=3.6cm, minimum height=1.25cm, fill=blue!6},
+  f/.style={e, fill=orange!15}, l/.style={-{Latex}, thick}]
+\node[f] (nv) at (0,0) {\textbf{nhap\_vien}\\PK ma\_luot\_kham\\FK ma\_benh\_nhan, ma\_bac\_si};
+\node[e] (bn) at (-5,1.8) {\textbf{benh\_nhan}\\PK ma\_benh\_nhan};
+\node[e] (bs) at (-5,-1.8) {\textbf{bac\_si}\\PK ma\_bac\_si};
+\node[e] (cd) at (0,2.9) {\textbf{chan\_doan\_icd}\\FK ma\_luot\_kham\\ma\_icd, ten\_benh\_vn};
+\node[e] (dt) at (5,1.8) {\textbf{don\_thuoc}\\PK ma\_dong\_thuoc\\FK ma\_luot\_kham};
+\node[e] (xn) at (5,-1.8) {\textbf{xet\_nghiem}\\PK ma\_xet\_nghiem\\FK ma\_luot\_kham};
+\node[e] (tt) at (0,-2.9) {\textbf{thanh\_toan}\\PK ma\_hoa\_don\\FK ma\_luot\_kham};
+\draw[l] (bn) -- node[above] {1 -- n} (nv);
+\draw[l] (bs) -- node[below] {1 -- n} (nv);
+\draw[l] (nv) -- node[right] {1 -- n} (cd);
+\draw[l] (nv) -- node[above] {1 -- n} (dt);
+\draw[l] (nv) -- node[below] {1 -- n} (xn);
+\draw[l] (nv) -- node[right] {1 -- 0..1} (tt);
+\end{tikzpicture}
+\caption{Sơ đồ quan hệ giữa các bảng (khóa là quy ước logic, Hive không cưỡng chế)}\label{fig:erd}
+\end{figure}
+
+\subsection{Phân tích chất lượng dữ liệu}
+Bộ sinh dữ liệu cài lỗi có chủ đích và ghi lại từng lỗi vào thư mục \code{_loi_da_cai} (không nạp vào Hive) làm đáp án (Bảng \ref{tab:loi}).
+\begin{longtable}{L{5.2cm}rL{6.6cm}}
+\caption{Lỗi cài sẵn trong bộ dữ liệu và cách hệ thống xử lý}\label{tab:loi}\\
+\toprule Loại lỗi & Số lượng & Xử lý trong hệ thống \\ \midrule \endfirsthead
+\toprule Loại lỗi & Số lượng & Xử lý trong hệ thống \\ \midrule \endhead
+Mã ICD không hợp lệ & 4.900 & UDF trả NULL; các phân tích bệnh loại dòng đó. \\
+Chi phí bị nhân bất thường & 946 & Phát hiện bằng quy tắc lệch tổng các khoản. \\
+Chi phí âm & 325 & Phát hiện bằng quy tắc chi phí âm. \\
+Thời gian ra trước thời gian vào & 635 & Loại khỏi tập ra viện của phân tích tái nhập. \\
+Giá trị xét nghiệm phi lý & 2.091 & Không xử lý. \\
+Số lượng thuốc không hợp lệ & 1.375 & Không xử lý. \\
+Thành tiền thuốc sai & 2.819 & Không xử lý. \\
+Thanh toán không khớp & 592 & Không xử lý. \\
+Thiếu hóa đơn & 1.237 & Không xử lý. \\
+Số điện thoại sai định dạng & 1.105 & Giữ nguyên. \\
+\bottomrule
+\end{longtable}
+
+Ngoài lỗi, khoảng 28\% mã bệnh được ghi \emph{đúng nhưng không chuẩn} (ví dụ \code{I219}, \code{i21.9}, \code{I21,9}), là đầu vào chính của UDF. Dữ liệu cũng mất cân bằng tự nhiên: ngoại trú chiếm khoảng 89,5\% số lượt khám (536.784), nội trú khoảng 6,0\% (35.937) và cấp cứu khoảng 4,5\% (27.230).
+
+\section{Kiến trúc tổng thể}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize, b/.style={draw, rounded corners, align=center, minimum width=3.4cm, minimum height=1.15cm, fill=blue!6},
+  s/.style={b, fill=green!10}, p/.style={b, fill=orange!15}, a/.style={-{Latex}, thick}]
+\node[b] (gen) at (0,0) {Bộ sinh dữ liệu\\(NumPy) -- CSV};
+\node[b] (app) at (5,0) {Ứng dụng Streamlit\\(container client)};
+\node[s] (raw) at (10,0) {HDFS: CSV thô\\/data/medical/raw};
+\node[p] (hs2) at (5,-2.6) {HiveServer2 + UDF\\Tez trên YARN (3 worker)};
+\node[b] (pg) at (0,-2.6) {PostgreSQL\\Hive Metastore};
+\node[s] (orc) at (10,-2.6) {HDFS: bảng ORC\\phân vùng nam/thang};
+\node[s] (res) at (10,-5.2) {Bảng kết quả\\db\_*, kq\_*};
+\node[s] (csv) at (0,-5.2) {HDFS: báo cáo CSV\\/data/medical/reports};
+\node[b] (sup) at (5,-5.2) {Apache Superset\\dashboard};
+\draw[a] (gen) -- node[above] {chọn thư mục} (app);
+\draw[a] (app) -- node[above] {WebHDFS} (raw);
+\draw[a] (app) -- node[right] {HiveQL (PyHive)} (hs2);
+\draw[a] (raw) -- node[right] {staging} (orc);
+\draw[a, <->] (hs2) -- node[above] {đọc/ghi} (orc);
+\draw[a, <->] (hs2) -- (pg);
+\draw[a] (orc) -- node[right] {phân tích} (res);
+\draw[a] (hs2) -- node[above left] {INSERT DIRECTORY} (csv);
+\draw[a] (sup) -- node[right] {truy vấn} (hs2);
+\draw[a] (csv.north west) to[bend left=55] node[left] {tải ZIP} (app.west);
+\end{tikzpicture}
+\caption{Kiến trúc tổng thể và luồng dữ liệu}\label{fig:kientruc}
+\end{figure}
+
+Luồng dữ liệu hoàn toàn theo lô: nguồn (CSV) $\rightarrow$ nhập (WebHDFS) $\rightarrow$ lưu trữ (HDFS, ORC) $\rightarrow$ xử lý (HiveQL, UDF) $\rightarrow$ phục vụ (bảng \code{db_*}, \code{kq_*}, tệp CSV) $\rightarrow$ dashboard. Trạng thái bền vững nằm ở HDFS (dữ liệu) và PostgreSQL (metadata). Trạng thái tạm của ứng dụng (tác vụ đang chạy, nhật ký 500 dòng) nằm trong bộ nhớ; lịch báo cáo tự động lưu trong một tệp JSON.
+
+\section{Thiết kế chi tiết}
+\subsection{Mô hình dữ liệu}
+\begin{itemize}
+\item \textbf{Cấu trúc tệp:} \code{/data/medical/raw/<csdl>/<bảng>/part-<timestamp>_TTPPP.csv} (hoặc \code{.csv.gz} khi nén, như bộ dữ liệu của báo cáo); mỗi tệp tối đa 200 MB, có dòng tiêu đề.
+\item \textbf{Bảng staging} \code{stg_<bảng>}: bảng \code{EXTERNAL}, \code{OpenCSVSerde}, mọi cột \code{STRING}, bỏ dòng tiêu đề.
+\item \textbf{Bảng chính:} ORC nén SNAPPY, phân vùng \code{(nam, thang)} lấy từ cột thời gian nghiệp vụ (ví dụ \code{thoi_gian_vao}, \code{ngay_dang_ky}); \code{bac_si} không phân vùng.
+\item \textbf{Cột bổ sung:} \code{ten_benh_vn} ở \code{nhap_vien} và \code{chan_doan_icd}, tính một lần khi nạp.
+\item \textbf{Bảng kết quả:} \code{kq_ty_le_null}, \code{kq_chi_phi_bat_thuong} và năm bảng \code{db_*} (Bảng \ref{tab:dbtables}).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Bảng tổng hợp phục vụ dashboard}\label{tab:dbtables}
+\begin{tabularx}{\textwidth}{lrY}
+\toprule
+Bảng & Số dòng & Nội dung \\ \midrule
+\code{db_tong_quan} & 4.005 & Số lượt khám, tổng chi phí hợp lệ theo tháng, khoa, loại khám \\
+\code{db_top_benh} & 1.030 & Top 10 bệnh ở bốn mức tháng, quý, năm, toàn kỳ \\
+\code{db_tai_nhap} & 1.482 & Số ra viện, số tái nhập, tỷ lệ theo khoa và tháng \\
+\code{db_nam_vien} & 150 & Ngày nằm viện trung bình theo khoa và bệnh \\
+\code{db_chi_phi_cao} & 15.872 & Mười hạng chi phí cao nhất mỗi khoa mỗi tháng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Thiết kế pipeline}
+\begin{longtable}{L{0.6cm}L{3.4cm}L{3.4cm}L{3.2cm}L{3cm}}
+\caption{Bảy bước của pipeline nạp và phân tích}\label{tab:pipeline}\\
+\toprule \# & Bước & Đầu vào $\rightarrow$ đầu ra & Điều kiện lỗi & Chạy lại \\ \midrule \endfirsthead
+\toprule \# & Bước & Đầu vào $\rightarrow$ đầu ra & Điều kiện lỗi & Chạy lại \\ \midrule \endhead
+1 & Tạo CSDL và bảng & tên CSDL $\rightarrow$ bảng staging, ORC & HS2 không kết nối được & \code{IF NOT EXISTS} \\
+2 & Đăng ký UDF, thư viện opencsv & jar $\rightarrow$ hàm \code{icd_vn} & thiếu jar & bỏ qua nếu đã có \\
+3 & Đưa CSV lên HDFS & tệp tải lên $\rightarrow$ thư mục raw & tệp sai thư mục bị bỏ qua & ghi đè cùng tên \\
+4 & Nạp staging sang ORC & CSV $\rightarrow$ ORC & bảng không có tệp được bỏ qua & \code{INSERT OVERWRITE} phân vùng \\
+5 & Bốn phân tích & ORC $\rightarrow$ view & lỗi HiveQL hiện trong nhật ký & \code{CREATE OR REPLACE VIEW} \\
+6 & Kiểm tra chất lượng & ORC $\rightarrow$ \code{kq_*} & như trên & ghi đè \\
+7 & Bảng dashboard & view $\rightarrow$ \code{db_*} & như trên & \code{DROP} rồi \code{CTAS} \\
+\bottomrule
+\end{longtable}
+
+Chỉ một tác vụ Hive được chạy tại một thời điểm. Nút \emph{Hủy} đặt cờ dừng; pipeline dừng sau câu lệnh hoặc tệp đang xử lý. Khi nạp bổ sung chỉ gồm một phần của tháng đã có, \code{INSERT OVERWRITE} sẽ thay toàn bộ phân vùng đó, nên cần giữ đủ tệp cũ trong staging hoặc chuyển sang \code{INSERT INTO}.
+
+\subsection{Thiết kế dashboard và chỉ số}
+\begin{table}[htbp]
+\centering
+\caption{Thiết kế biểu đồ trên Superset}\label{tab:chart}
+\begin{tabularx}{\textwidth}{L{2.9cm}L{1.7cm}L{4.4cm}Y}
+\toprule
+Biểu đồ & Loại & Dataset & Chỉ số và chiều \\ \midrule
+Bệnh phổ biến theo thời gian & Line & \code{db_top_benh} & \code{SUM(so_ca)} theo \code{ky}, chia theo \code{ten_benh}, lọc \code{loai_ky = 'thang'} \\
+Tỷ lệ tái nhập viện theo khoa & Heatmap & \code{db_tai_nhap} & \code{ROUND(CAST(} \code{SUM(so_tai_nhap)} \code{*100.0/} \code{SUM(so_luot_ra_vien)} \code{AS DOUBLE), 2)}; trục tháng và khoa \\
+Cảnh báo chi phí bất thường & Table & \code{kq_chi_phi_bat_thuong} & Mã lượt khám, khoa, chi phí, tổng khoản, ngưỡng, lý do \\
+Thời gian nằm viện trung bình & Bar & \code{db_nam_vien} & \code{MAX(ngay_tb_khoa)} theo khoa \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tỷ lệ được tính lại từ tử số và mẫu số để đúng khi gộp nhiều tháng. Phép ép kiểu \code{DOUBLE} cần thiết vì hằng \code{100.0} trong Hive tạo kết quả \code{DECIMAL} nhiều chữ số thập phân làm heatmap của Superset lỗi khi tô màu.
+
+\subsection{An toàn, quyền truy cập và dữ liệu nhạy cảm}
+Dữ liệu là giả lập nhưng có hình dạng dữ liệu nhạy cảm (họ tên, địa chỉ, số điện thoại, mã thẻ bảo hiểm). Các bảng kết quả trên dashboard chỉ dùng mã người bệnh. Cụm học tập \textbf{chưa được bảo mật}: HiveServer2 không xác thực, mật khẩu mặc định, ứng dụng Streamlit không đăng nhập. Kết nối Hive trong Superset không cho phép câu lệnh ghi (DML). Triển khai thật cần Kerberos, phân quyền (ví dụ Apache Ranger), mã hóa, ẩn danh hóa và nhật ký truy cập.

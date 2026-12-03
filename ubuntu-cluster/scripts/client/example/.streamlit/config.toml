@@ -1,0 +1,16 @@
+# Cấu hình Streamlit riêng cho thư mục này (Streamlit đọc .streamlit/config.toml trong thư mục CHẠY `streamlit run`;
+# run.sh luôn cd vào đây trước). Tham số dòng lệnh (--server.port ...) ghi đè file này.
+
+[server]
+# Cho phép tải tệp tới 2048 MB (mặc định chỉ 200 MB). Tệp lớn hơn nên chép qua /exchange hoặc scp thay vì trình duyệt.
+maxUploadSize = 2048
+# Máy chủ không có màn hình: không tự mở trình duyệt, không hỏi email lần đầu.
+headless = true
+# Nghe trên mọi card mạng (0.0.0.0) để PC truy cập được qua cổng đã ánh xạ; mặc định Streamlit chỉ nghe localhost.
+address = "0.0.0.0"
+# Tự nạp lại khi bạn lưu file .py (không phải bấm Rerun).
+runOnSave = true
+
+[browser]
+# Không gửi thống kê sử dụng ra Internet.
+gatherUsageStats = false

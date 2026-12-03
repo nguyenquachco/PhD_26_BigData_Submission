@@ -1,0 +1,13 @@
+# Tệp sinh ra khi biên dịch LaTeX
+*.aux
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.out
+*.toc
+*.xdv
+*.synctex.gz
+# Giữ tệp cấu hình dashboard (thư mục gốc bỏ qua *.zip)
+!code/dashboard_export.zip

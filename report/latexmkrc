@@ -1,0 +1,2 @@
+# latexmk dung XeLaTeX cho bao cao nay
+$pdf_mode = 5;

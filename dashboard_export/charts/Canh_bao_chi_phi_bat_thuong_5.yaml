@@ -1,0 +1,53 @@
+slice_name: "C\u1EA3nh b\xE1o chi ph\xED b\u1EA5t th\u01B0\u1EDDng"
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  datasource: 10__table
+  viz_type: table
+  query_mode: raw
+  groupby: []
+  time_grain_sqla: P1D
+  temporal_columns_lookup:
+    thoi_gian_vao: true
+  all_columns:
+  - ma_luot_kham
+  - ma_benh_nhan
+  - khoa
+  - loai_kham
+  - thoi_gian_vao
+  - tong_chi_phi
+  - tong_cac_khoan
+  - nguong_tren
+  - ly_do
+  percent_metrics: []
+  adhoc_filters:
+  - clause: WHERE
+    subject: thoi_gian_vao
+    operator: TEMPORAL_RANGE
+    comparator: No filter
+    expressionType: SIMPLE
+  order_by_cols:
+  - '["tong_chi_phi", false]'
+  row_limit: 500
+  server_page_length: 10
+  order_desc: true
+  table_timestamp_format: smart_date
+  include_search: true
+  allow_render_html: true
+  show_cell_bars: true
+  color_pn: true
+  comparison_color_scheme: Green
+  conditional_formatting: []
+  comparison_type: values
+  extra_form_data: {}
+  dashboards:
+  - 3
+query_context: '{"datasource":{"id":10,"type":"table"},"force":false,"queries":[{"filters":[{"col":"thoi_gian_vao","op":"TEMPORAL_RANGE","val":"No
+  filter"}],"extras":{"having":"","where":""},"applied_time_extras":{},"columns":["ma_luot_kham","ma_benh_nhan","khoa","loai_kham","thoi_gian_vao","tong_chi_phi","tong_cac_khoan","nguong_tren","ly_do"],"orderby":[["tong_chi_phi",false]],"annotation_layers":[],"row_limit":500,"series_limit":0,"order_desc":true,"url_params":{},"custom_params":{},"custom_form_data":{},"post_processing":[],"time_offsets":[]}],"form_data":{"datasource":"10__table","viz_type":"table","query_mode":"raw","groupby":[],"time_grain_sqla":"P1D","temporal_columns_lookup":{"thoi_gian_vao":true},"all_columns":["ma_luot_kham","ma_benh_nhan","khoa","loai_kham","thoi_gian_vao","tong_chi_phi","tong_cac_khoan","nguong_tren","ly_do"],"percent_metrics":[],"adhoc_filters":[{"clause":"WHERE","subject":"thoi_gian_vao","operator":"TEMPORAL_RANGE","comparator":"No
+  filter","expressionType":"SIMPLE"}],"order_by_cols":["[\"tong_chi_phi\", false]"],"row_limit":500,"server_page_length":10,"order_desc":true,"table_timestamp_format":"smart_date","include_search":true,"allow_render_html":true,"show_cell_bars":true,"color_pn":true,"comparison_color_scheme":"Green","conditional_formatting":[],"comparison_type":"values","extra_form_data":{},"dashboards":[3],"force":false,"result_format":"json","result_type":"full","include_time":false},"result_format":"json","result_type":"full"}'
+cache_timeout: null
+uuid: 0ca63f4e-37df-43c8-b7c2-f08718afbb74
+version: 1.0.0
+dataset_uuid: 4f3e439e-f758-4e39-80f4-528bbf62ab22

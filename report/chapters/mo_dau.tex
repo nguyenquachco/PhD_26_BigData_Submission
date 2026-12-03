@@ -1,0 +1,55 @@
+\chapter*{MỞ ĐẦU}
+\addcontentsline{toc}{chapter}{MỞ ĐẦU}
+\markboth{MỞ ĐẦU}{MỞ ĐẦU}
+
+\section*{1. Giới thiệu}
+\addcontentsline{toc}{section}{1. Giới thiệu}
+Mỗi lượt khám tại bệnh viện sinh ra nhiều loại bản ghi: thông tin hành chính của người bệnh, đợt khám hoặc đợt điều trị, các chẩn đoán theo mã ICD-10, đơn thuốc, kết quả xét nghiệm và hóa đơn. Khi tích lũy qua nhiều năm, khối dữ liệu này trả lời được những câu hỏi quản trị quan trọng: bệnh nào phổ biến nhất và biến động theo mùa ra sao, người bệnh nằm viện bao lâu, khoa nào có tỷ lệ tái nhập viện cao, chi phí điều trị phân bố thế nào và bản ghi chi phí nào cần rà soát.
+
+Khó khăn nằm ở cả quy mô lẫn chất lượng. Với bộ dữ liệu của bài tập này, bảy bảng có khoảng 6 triệu dòng; mã bệnh được nhập không thống nhất (756 cách ghi khác nhau chỉ cho 130 mã bệnh thật); dữ liệu còn có giá trị thiếu và chi phí sai. Các phép phân tích như tự nối bảng để tìm tái nhập viện hay xếp hạng theo cửa sổ trên toàn bộ lịch sử không phù hợp để chạy trực tiếp trên cơ sở dữ liệu giao dịch. Vì vậy bài tập xây dựng một kho dữ liệu trên Hadoop, dùng Apache Hive để xử lý, một hàm UDF để chuyển mã ICD-10 sang tên bệnh tiếng Việt và Apache Superset để trực quan hóa.
+
+\section*{Liên hệ với hướng nghiên cứu của luận án}
+\addcontentsline{toc}{section}{Liên hệ với hướng nghiên cứu của luận án}
+Hướng luận án của học viên là \emph{Multimodal Medical Reasoning for Chest X-rays} -- suy luận y khoa đa phương thức trên ảnh X-quang ngực. Một hệ suy luận như vậy không chỉ nhìn ảnh: bối cảnh lâm sàng (tuổi, giới, bệnh nền, chẩn đoán, xét nghiệm, tiền sử nhập viện) ảnh hưởng đáng kể tới cách diễn giải ảnh. Các bộ dữ liệu công khai lớn của lĩnh vực như MIMIC-CXR \cite{mimiccxr} và CheXpert \cite{chexpert} có quy mô hàng trăm nghìn ảnh, và MIMIC-CXR có thể liên kết với dữ liệu hồ sơ bệnh án MIMIC-IV \cite{mimiciv}. Việc quản lý, làm sạch, chuẩn hóa mã bệnh và truy vấn phần dữ liệu có cấu trúc đó chính là loại bài toán được giải quyết trong báo cáo này.
+
+Bài tập \textbf{không xử lý ảnh X-quang và không huấn luyện mô hình}. Giá trị đối với luận án là kinh nghiệm xây dựng tầng dữ liệu lâm sàng có thể tái lập, và một hướng mở rộng được trình bày ở phần Kết luận.
+
+\section*{2. Mục tiêu, nhiệm vụ và phạm vi}
+\addcontentsline{toc}{section}{2. Mục tiêu, nhiệm vụ và phạm vi}
+\subsection*{Mục tiêu chung}
+Xây dựng hệ thống phân tích hồ sơ bệnh nhân và lịch sử điều trị trên cụm Hadoop/Hive, từ tệp CSV thô tới dashboard tương tác, có thể chạy lại và kiểm chứng được.
+
+\subsection*{Mục tiêu kiểm chứng được và sản phẩm đầu ra}
+\begin{longtable}{L{1.1cm}L{7.6cm}L{5.4cm}}
+\caption{Yêu cầu của đề bài BT05 và sản phẩm đầu ra}\label{tab:yeucau}\\
+\toprule
+Mã & Yêu cầu & Sản phẩm \\
+\midrule
+\endfirsthead
+\toprule Mã & Yêu cầu & Sản phẩm \\ \midrule \endhead
+R1 & Bảng bệnh nhân, nhập viện, chẩn đoán ICD, đơn thuốc, xét nghiệm, bác sĩ; lưu ORC, phân vùng theo năm/tháng & \code{create_tables.hql} \\
+R2 & UDF chuyển mã ICD-10 thành tên bệnh tiếng Việt, có unit test & \code{IcdVn.java}, \code{IcdVnTest.java} \\
+R3 & Nạp dữ liệu từ HDFS, gọi UDF trong khi xử lý để chuẩn hóa mã bệnh & \code{load_data.hql} \\
+R4 & Top 10 bệnh phổ biến theo tháng/quý (\code{GROUP BY}, \code{ROLLUP}) & \code{top10_diseases.hql} \\
+R5 & Thời gian nằm viện trung bình theo khoa và loại bệnh (Window AVG) & \code{avg_length_of_stay.hql} \\
+R6 & Tỷ lệ tái nhập viện trong 30 ngày (self-join) & \code{readmission_30_days.hql} \\
+R7 & Xếp hạng bệnh nhân chi phí cao nhất mỗi khoa mỗi tháng (\code{RANK}) & \code{top_cost_patients.hql} \\
+R8 & Báo cáo tháng tự động xuất CSV & \code{monthly_report.hql}, \code{monthly_report.py} \\
+R9 & Kiểm tra chất lượng: tỷ lệ NULL, chi phí bất thường & \code{null_rate.hql}, \code{abnormal_costs.hql} \\
+R10 & Dashboard y tế tương tác kết nối trực tiếp Hive & Superset, \code{dashboard_tables.hql} \\
+\bottomrule
+\end{longtable}
+
+\subsection*{Phạm vi, giả định và giới hạn tài nguyên}
+\begin{itemize}
+\item \textbf{Dữ liệu:} tổng hợp (synthetic) do chương trình tự viết sinh ra, giai đoạn 2021--2026, 55.000 bệnh nhân, 599.951 lượt khám, 3.000 bác sĩ, 130 mã bệnh, 22 khoa. Không dùng dữ liệu người bệnh thật.
+\item \textbf{Xử lý:} theo lô (batch); không có yêu cầu thời gian thực.
+\item \textbf{Hạ tầng:} một máy tính xách tay, cụm giả lập bằng 8 container Docker trên WSL2 với khoảng 12 GB RAM. Mọi số đo hiệu năng chỉ có ý nghĩa trong cấu hình này.
+\item \textbf{Giả định:} một lượt tái nhập viện là một đợt nội trú hoặc cấp cứu mới của cùng người bệnh bắt đầu trong 30 ngày sau khi ra viện, không xét nguyên nhân.
+\end{itemize}
+
+\section*{3. Phương pháp và bố cục báo cáo}
+\addcontentsline{toc}{section}{3. Phương pháp và bố cục báo cáo}
+Quá trình thực hiện gồm: phân tích đề bài và phụ lục mã ICD-10; sinh dữ liệu có cài sẵn lỗi và lưu lại ``đáp án'' lỗi; thiết kế mô hình dữ liệu và pipeline; cài đặt bằng HiveQL, Java và Python; kiểm chứng kết quả bằng cách tính lại độc lập với pandas trên chính tệp CSV thô; đo thời gian và dung lượng.
+
+Chương 1 trình bày cơ sở lý thuyết và công nghệ. Chương 2 phân tích yêu cầu, khảo sát dữ liệu và thiết kế hệ thống. Chương 3 mô tả môi trường và quá trình xây dựng, triển khai. Chương 4 trình bày thực nghiệm, kết quả và đánh giá. Cuối cùng là kết luận, tài liệu tham khảo và các phụ lục.

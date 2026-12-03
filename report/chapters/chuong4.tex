@@ -1,0 +1,185 @@
+\chapter{THỰC NGHIỆM, KẾT QUẢ VÀ ĐÁNH GIÁ}
+
+\section{Mục đích và thiết kế thực nghiệm}
+Thực nghiệm trả lời bốn câu hỏi: (Q1) kết quả của Hive có đúng không; (Q2) pipeline nạp vài triệu dòng mất bao lâu; (Q3) ORC và phân vùng đem lại gì so với CSV; (Q4) UDF tốn thêm bao nhiêu thời gian.
+
+\begin{itemize}
+\item \textbf{Dữ liệu:} cơ sở dữ liệu \code{benh_vien_demo} (Bảng \ref{tab:dulieu}).
+\item \textbf{Cố định:} phần cứng và cấu hình ở Bảng \ref{tab:moitruong}.
+\item \textbf{Số lần chạy:} truy vấn đo ba lần liên tiếp trên cùng một phiên, sau một truy vấn làm nóng; lấy trung vị. Tắt bộ nhớ đệm kết quả (\code{hive.query.results.cache.enabled=false}) và trả lời bằng thống kê (\code{hive.compute.query.using.stats=false}). Thời gian đo từ phía client, gồm cả lấy kết quả.
+\item \textbf{Thời gian pipeline:} một lần chạy thật, suy ra từ nhật ký ứng dụng và thời điểm sửa đổi tệp trên HDFS.
+\end{itemize}
+
+\section{Kiểm thử tính đúng đắn}
+\subsection{Unit test của UDF}\label{sec:udftest}
+\code{IcdVnTest} kiểm tra: tám cách ghi của mã I21.9; mã ba ký tự; dấu dao găm và dấu sao; mười chuỗi rác và NULL; tên một số bệnh; hai chữ ký \code{evaluate}; và với \emph{mỗi} mã trong 15.844 mã: tra bằng mã chuẩn, mã không dấu chấm, chữ thường và tên bệnh. Kết quả chạy lại trên máy \code{hiveserver2}:
+\begin{lenh}
+TẤT CẢ ĐỀU ĐÚNG (15844 mã trong bảng)
+\end{lenh}
+
+\subsection{Chuẩn hóa mã bệnh khi nạp}
+Phép chuẩn hóa được cài lại độc lập bằng pandas trên tệp CSV thô rồi so với cột \code{ten_benh_vn}.
+\begin{table}[htbp]
+\centering
+\caption{Kiểm thử chuẩn hóa mã ICD-10}\label{tab:kt-icd}
+\begin{tabular}{lrr}
+\toprule
+Chỉ tiêu & \code{nhap_vien} & \code{chan_doan_icd} \\ \midrule
+Số dòng (CSV = Hive) & 599.951 & 1.230.921 \\
+Không ánh xạ được -- pandas & 1.179 & 3.721 \\
+Không ánh xạ được -- Hive/UDF & 1.179 & 3.721 \\
+Ghi không chuẩn nhưng ánh xạ được & 170.686 & 347.450 \\
+Số cách ghi khác nhau & 756 & 756 \\
+Số mã bệnh sau chuẩn hóa & 130 & 130 \\
+Lỗi mã rác đã cài & 1.179 & 3.721 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Đối chiếu các phân tích}
+\begin{table}[htbp]
+\centering
+\caption{Đối chiếu kết quả Hive với phép tính độc lập bằng pandas}\label{tab:doichieu}
+\begin{tabularx}{\textwidth}{L{3.2cm}Y r}
+\toprule
+Kiểm tra & Nội dung so sánh & Khớp \\ \midrule
+KT01 Nạp dữ liệu & Số dòng CSV và bảng ORC của bảy bảng & 7/7 \\
+KT04 Top bệnh toàn kỳ & Số ca của 10 bệnh & 10/10 \\
+KT04 Top bệnh theo năm & Số ca của 10 bệnh $\times$ 6 năm & 60/60 \\
+KT05 Nằm viện & Trung bình theo khoa (sai số làm tròn) và toàn viện 5,49 ngày & 22/22 \\
+KT06 Tái nhập viện & Tử số và mẫu số theo khoa; tổng 10.846/60.812 & 22/22 \\
+KT07 Chi phí & Chi phí của mọi dòng hạng 1 & 1.588/1.588 \\
+KT08 Báo cáo tháng 12/2026 & Bốn tệp CSV: tổng quan 22 khoa, top 10 bệnh, tái nhập viện 21 khoa, 66 dòng chi phí cao & 119/119 \\
+KT09 Tỷ lệ NULL & Số NULL của các cột bảng \code{benh_nhan}, \code{nhap_vien} được so & 29/29 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+1.588 dòng hạng 1 ứng với 1.584 tổ hợp (khoa, tháng) vì \code{RANK} cho những người bệnh bằng chi phí cùng hạng. Báo cáo tháng 12/2026 (8.874 lượt khám) có 60 lượt tái nhập trên 821 lượt ra viện; tỷ lệ này thấp vì dữ liệu kết thúc ngày 31/12/2026 nên chưa đủ 30 ngày theo dõi.
+
+\subsection{Phát hiện chi phí bất thường so với đáp án}
+\begin{table}[htbp]
+\centering
+\caption{Kết quả phát hiện lỗi chi phí}\label{tab:loicp}
+\begin{tabular}{lrr}
+\toprule
+Loại & Đã cài & Phát hiện \\ \midrule
+Chi phí bị nhân bất thường & 946 & 946 \\
+Chi phí âm & 325 & 325 \\
+\midrule
+Hai quy tắc nhất quán: lượt bị đánh dấu thuộc đáp án & \multicolumn{2}{r}{1.271/1.271} \\
+\bottomrule
+\end{tabular}
+\end{table}
+Hai quy tắc nhất quán đạt độ phủ và độ chính xác 100\% trên lỗi đã cài. Kết quả này \emph{được kỳ vọng} vì lỗi được tạo đúng theo dạng mà quy tắc kiểm tra, nên chỉ chứng minh quy tắc cài đặt đúng, chưa nói lên hiệu quả trên lỗi thực tế đa dạng hơn. Bảng cảnh báo có 4.545 dòng: 946 lệch tổng, 325 chi phí âm và 3.274 vượt ngưỡng IQR. Nhóm vượt ngưỡng không có trong đáp án lỗi; đó là các ca chi phí cao cần con người rà soát, không phải lỗi đã xác nhận.
+
+\subsection{Tình huống ngoại lệ được xử lý}
+Mã bệnh rác và NULL (UDF trả NULL); tệp không nằm trong thư mục con trùng tên bảng (bỏ qua); bảng không có tệp (bỏ qua câu \code{INSERT} để không ghi đè bằng dữ liệu rỗng); đang bận (từ chối tác vụ thứ hai); tháng không có dữ liệu (không tạo báo cáo).
+
+\section{Đo lường và so sánh}
+\emph{Các số đo thời gian trong mục này (TN01--TN04) lấy từ lần nạp trước, với bộ dữ liệu khoảng 5,0 triệu dòng (500.508 dòng nhập viện), và không được đo lại trên bộ dữ liệu hiện tại (khoảng 6,0 triệu dòng). Riêng dung lượng (TN05) đo trên bộ dữ liệu hiện tại.}
+
+\begin{longtable}{L{1.1cm}L{3.2cm}L{3.2cm}L{3cm}r}
+\caption{Kết quả đo thời gian (trung vị ba lần, đơn vị giây)}\label{tab:tn}\\
+\toprule TN & Kịch bản & Cấu hình & Các lần đo & Trung vị \\ \midrule \endfirsthead
+\toprule TN & Kịch bản & Cấu hình & Các lần đo & Trung vị \\ \midrule \endhead
+TN01 & Pipeline đầy đủ, 5,0 triệu dòng & một lần chạy & -- & $\approx$ 269 \\
+TN02a & Tổng hợp theo khoa, 500 nghìn dòng & staging CSV & 6,75; 1,90; 1,79 & 1,90 \\
+TN02b & cùng truy vấn & ORC & 1,71; 1,42; 0,99 & 1,42 \\
+TN03a & Lọc tháng 6/2025 & \code{YEAR()/MONTH()} trên cột thời gian & 1,09; 0,52; 0,40 & 0,52 \\
+TN03b & cùng kết quả & lọc cột phân vùng & 0,47; 0,32; 0,31 & 0,32 \\
+TN04a & Đếm 1,0 triệu mã & hàm có sẵn \code{UPPER} & 1,39; 1,13; 5,28 & 1,39 \\
+TN04b & cùng dữ liệu & UDF \code{icd_vn} & 1,84; 1,22; 3,83 & 1,84 \\
+\bottomrule
+\end{longtable}
+
+\begin{table}[H]
+\centering
+\caption{TN01: thời gian các giai đoạn của pipeline (suy ra từ thời điểm ghi tệp)}\label{tab:tn01}
+\begin{tabular}{lr}
+\toprule Giai đoạn & Thời gian (s) \\ \midrule
+Tạo bảng, đăng ký UDF (bước 1--2) & $\approx$ 4 \\
+Đưa 61 tệp, 583 MB lên HDFS (bước 3) & $\approx$ 18 \\
+Nạp ORC (bước 4) & $\approx$ 162 \\
+\quad benh\_nhan / bac\_si / nhap\_vien & 30 / 5 / 29 \\
+\quad chan\_doan\_icd / don\_thuoc / xet\_nghiem / thanh\_toan & 20 / 27 / 31 / 20 \\
+Phân tích và kiểm tra chất lượng (bước 5--6) & $\approx$ 68 \\
+Tạo bảng dashboard (bước 7) & $\approx$ 17 \\
+\midrule
+Tổng & $\approx$ 269 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{TN05: dung lượng CSV và ORC (SNAPPY) của bảy bảng}\label{tab:dungluong}
+\begin{tabular}{lrrrr}
+\toprule Chỉ tiêu & CSV & CSV gzip & ORC & CSV/ORC \\ \midrule
+Dữ liệu logic (MB) & 700,7 & 98,7 & 150,6 & 4,65 \\
+Chiếm đĩa với nhân bản 2 (MB) & 1.401,4 & 197,5 & 301,3 & 4,65 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Trình bày và phân tích kết quả}
+\subsection{Hiệu năng và nút thắt}
+\begin{itemize}
+\item \textbf{Dung lượng:} ORC chỉ bằng khoảng 1/4,65 CSV không nén dù có thêm cột tên bệnh, nhờ lưu theo cột và nén các cột lặp lại nhiều. So với CSV nén gzip (định dạng đã nạp) thì ORC lớn hơn khoảng 1,5 lần, đổi lại đọc được theo cột và không phải phân tích văn bản khi truy vấn.
+\item \textbf{CSV so với ORC:} trung vị nhanh hơn khoảng 1,3 lần. Mức chênh nhỏ vì bảng chỉ 86 MB, chi phí khởi tạo DAG chiếm phần lớn. Lần đầu của CSV (6,75 s) nhiều khả năng gồm cả thời gian khởi tạo.
+\item \textbf{Phân vùng:} lọc trên cột phân vùng nhanh hơn khoảng 1,6 lần do chỉ đọc 1 trong 72 thư mục. Lợi ích sẽ rõ hơn khi lịch sử dài hơn.
+\item \textbf{UDF:} trung vị chênh khoảng 0,45 s cho một triệu lời gọi, nhưng độ phân tán lớn (lần thứ ba của cả hai đều chậm bất thường, có thể do RAM gần cạn) nên chỉ kết luận được rằng UDF không phải nút thắt chính. UDF chỉ được gọi khi nạp nên không ảnh hưởng truy vấn sau đó.
+\item \textbf{Nút thắt:} bước nạp ORC chiếm khoảng 60\% thời gian pipeline, nhiều khả năng do đọc CSV bằng \code{OpenCSVSerde} và ghi nhiều tệp nhỏ theo phân vùng động (bảng bệnh nhân khi đó chỉ 50.000 dòng nhưng 107 phân vùng). Giới hạn thực sự của môi trường là RAM: trong lúc đo, bộ nhớ khả dụng xuống dưới 200 MB và phép đo so sánh view với bảng tổng hợp phải bỏ dở.
+\end{itemize}
+Các phép đo trên một máy, quy mô nhỏ và ít lần lặp; không đánh giá speedup theo số nút.
+
+\subsection{Mô hình bệnh tật theo thời gian}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.95\textwidth, height=6.5cm, xmin=1, xmax=72, ymin=0, xtick={1,13,25,37,49,61},
+  xticklabels={2021,2022,2023,2024,2025,2026}, ylabel={Số ca mỗi tháng}, unbounded coords=jump, legend style={font=\scriptsize, at={(0.5,-0.15)}, anchor=north, legend columns=3},
+  tick label style={font=\scriptsize}]
+\addplot[blue, thick] table[x=x, y=hohap] {plot/theo_thang.dat}; \addlegendentry{Nhiễm trùng hô hấp trên}
+\addplot[red, thick] table[x=x, y=dengue] {plot/theo_thang.dat}; \addlegendentry{Sốt xuất huyết Dengue}
+\addplot[black!60, thick] table[x=x, y=tha] {plot/theo_thang.dat}; \addlegendentry{Tăng huyết áp}
+\end{axis}
+\end{tikzpicture}
+\caption{Số ca theo tháng của ba bệnh (tháng bệnh không nằm trong top 10 thì không có điểm)}\label{fig:mua}
+\end{figure}
+Mười bệnh đứng đầu cả kỳ gồm: nhiễm trùng đường hô hấp trên cấp tính (40.122 ca), tăng huyết áp vô căn (36.963), tăng lipid máu (25.356), viêm họng cấp (22.644), khám sức khỏe tổng quát (18.443), viêm dạ dày--ruột do nhiễm trùng (16.085), sốt xuất huyết Dengue (14.497), viêm dạ dày (14.045), đái tháo đường típ 2 không biến chứng (14.026) và viêm phế quản cấp (12.590). Bệnh hô hấp lên đỉnh vào mùa lạnh, Dengue vào mùa mưa, tăng huyết áp gần như không theo mùa mà tăng chậm cùng tổng lượt khám (từ 86.335 lượt năm 2021 lên 109.448 năm 2026). Đây là các quy luật được mô phỏng khi sinh dữ liệu, nên chúng xác nhận pipeline tái hiện đúng cấu trúc đã cài.
+
+\subsection{Thời gian nằm viện}
+\begin{figure}[htbp]
+\centering
+\input{tables/bieu_do_nam_vien}
+\caption{Thời gian nằm viện trung bình theo khoa}\label{fig:los}
+\end{figure}
+Trung bình toàn viện 5,49 ngày, trung vị 4 ngày: phân bố lệch phải. Hồi sức tích cực, tâm thần và thần kinh dài nhất; mắt ngắn nhất. Khoa chấn thương chỉnh hình có nhiều lượt nhưng ngắn ngày nên kéo trung bình toàn viện xuống. Các khoa có rất ít lượt (răng hàm mặt 45 lượt) cho ước lượng kém tin cậy.
+
+\subsection{Tái nhập viện trong 30 ngày}
+\input{tables/tai_nhap}
+Tỷ lệ toàn viện 17,84\%, theo năm lần lượt 16,34; 17,59; 18,60; 19,01; 18,59 và 16,63\% (2021--2026). Ung bướu (46,64\%) và hồi sức tích cực (28,64\%) cao nhất; sản phụ khoa (8,36\%) và da liễu (8,75\%, chỉ 80 lượt) thấp nhất. Cần lưu ý: tỷ lệ gồm cả tái nhập theo kế hoạch (ví dụ đợt hóa trị); tháng cuối kỳ chưa đủ 30 ngày theo dõi nên bị thấp hơn; các ô có mẫu số nhỏ trên heatmap có thể hiện 100\% mà không có ý nghĩa thống kê.
+
+\subsection{Chi phí và chất lượng dữ liệu}
+Tổng chi phí của các lượt nhất quán là khoảng 703 tỷ đồng. Bảng cảnh báo trên dashboard (Hình \ref{fig:dashboard}) cho thấy những trường hợp lệch rất lớn, ví dụ lượt \code{LK00481979} ghi 2,90 tỷ đồng trong khi tổng các khoản chỉ 45 triệu đồng. Các cột NULL nhiều như lý do miễn giảm (99,88\%), tên thủ thuật (94,46\%) hay cờ bất thường xét nghiệm (67,00\%) là NULL hợp lệ về nghiệp vụ; còn thẻ bảo hiểm (6,90\%), nhóm máu (6,10\%) và số điện thoại (3,02\%) phản ánh thiếu dữ liệu cần theo dõi. Chỉ tỷ lệ NULL thì không phân biệt được hai loại này.
+
+\section{Đánh giá mức độ đáp ứng yêu cầu}
+\begin{longtable}{L{0.9cm}L{3.3cm}L{2.2cm}L{7.2cm}}
+\caption{Đối chiếu yêu cầu và kết quả}\label{tab:danhgia}\\
+\toprule Mã & Nội dung & Trạng thái & Minh chứng và ghi chú \\ \midrule \endfirsthead
+\toprule Mã & Nội dung & Trạng thái & Minh chứng và ghi chú \\ \midrule \endhead
+R1 & Bảng ORC phân vùng & Đạt & Bảng \ref{tab:dulieu}; thêm bảng thanh toán. \code{bac_si} không phân vùng. \\
+R2 & UDF và unit test & Đạt & Mục \ref{sec:udftest}. Trả tên bệnh theo mức mã; chưa có tham số trả tên khối/chương. \\
+R3 & Gọi UDF khi nạp & Đạt & Bảng \ref{tab:kt-icd}. \\
+R4 & Top 10, ROLLUP & Đạt & Bảng \ref{tab:doichieu}. \\
+R5 & Nằm viện, Window AVG & Đạt & Hình \ref{fig:los}. \\
+R6 & Tái nhập, self-join & Đạt & Bảng \ref{tab:tainhap}. \\
+R7 & RANK chi phí & Đạt & Bảng \ref{tab:doichieu}. \\
+R8 & Báo cáo tháng CSV & Đạt & Bảng \ref{tab:doichieu}; Hình \ref{fig:app-report}. Bộ hẹn giờ đã tự chạy; hẹn giờ phụ thuộc ứng dụng đang chạy. \\
+R9 & Chất lượng dữ liệu & Đạt & Bảng \ref{tab:loicp}. Nhiều loại lỗi khác chưa kiểm tra (Bảng \ref{tab:loi}). \\
+R10 & Dashboard tương tác & Đạt & Hình \ref{fig:dashboard}. Cấu hình đã xuất vào \nolinkurl{report/code/dashboard_export.zip} (Mục \ref{sec:dashexport}). \\
+QM & $\ge$ 50.000 bệnh nhân, 500.000 lượt khám & Đạt & 55.000 bệnh nhân; 599.951 lượt khám (Bảng \ref{tab:dulieu}). \\
+\bottomrule
+\end{longtable}
+
+\paragraph{Thể hiện chuẩn đầu ra.} CLO3 (phân tích, xử lý dữ liệu lớn) thể hiện ở mô hình staging--ORC, phân vùng, UDF, ROLLUP, hàm cửa sổ, self-join và đo đạc. CLO4 (thiết kế, tích hợp hệ thống) thể hiện ở việc dựng cụm, tích hợp HDFS, YARN, Hive, PostgreSQL, Superset và ứng dụng web thành một quy trình chạy từ đầu đến cuối.

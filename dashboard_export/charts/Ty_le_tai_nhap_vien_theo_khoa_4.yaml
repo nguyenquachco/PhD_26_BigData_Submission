@@ -1,0 +1,78 @@
+slice_name: "T\u1EF7 l\u1EC7 t\xE1i nh\u1EADp vi\u1EC7n theo khoa"
+description: null
+certified_by: null
+certification_details: null
+viz_type: heatmap_v2
+params:
+  datasource: 9__table
+  viz_type: heatmap_v2
+  slice_id: 4
+  x_axis: ky_thang
+  groupby: khoa
+  metric:
+    aggregate: null
+    column: null
+    datasourceWarning: false
+    expressionType: SQL
+    hasCustomLabel: false
+    label: ROUND(CAST(SUM(so_tai_nhap)*100.0/SUM(so_luot_ra_vien) AS DOUBLE), 2)
+    optionName: metric_7qroicnz7qu_4c1w0ksj49p
+    sqlExpression: ROUND(CAST(SUM(so_tai_nhap)*100.0/SUM(so_luot_ra_vien) AS DOUBLE),
+      2)
+  adhoc_filters:
+  - expressionType: SIMPLE
+    subject: nam
+    operator: IN
+    operatorId: IN
+    comparator:
+    - '2025'
+    - 2024
+    - 2023
+    clause: WHERE
+    sqlExpression: null
+    isExtra: false
+    isNew: false
+    datasourceWarning: false
+    filterOptionName: filter_s0gytqfq1e_ust1bkrwxj
+  - expressionType: SIMPLE
+    subject: ky
+    operator: TEMPORAL_RANGE
+    comparator: No filter
+    clause: WHERE
+    sqlExpression: null
+    isExtra: false
+    isNew: false
+    datasourceWarning: false
+    filterOptionName: filter_2vkohdk6dc_to1jydpx2fp
+  row_limit: 10000
+  sort_x_axis: alpha_asc
+  sort_y_axis: alpha_asc
+  normalize_across: heatmap
+  legend_type: continuous
+  linear_color_scheme: schemeYlOrRd
+  xscale_interval: -1
+  yscale_interval: 1
+  left_margin: auto
+  bottom_margin: auto
+  value_bounds:
+  - null
+  - null
+  y_axis_format: SMART_NUMBER
+  x_axis_time_format: smart_date
+  show_legend: true
+  show_percentage: true
+  extra_form_data: {}
+  dashboards:
+  - 3
+query_context: '{"datasource":{"id":9,"type":"table"},"force":false,"queries":[{"filters":[{"col":"nam","op":"IN","val":["2025",2024,2023]},{"col":"ky","op":"TEMPORAL_RANGE","val":"No
+  filter"}],"extras":{"having":"","where":""},"applied_time_extras":{},"columns":[{"columnType":"BASE_AXIS","sqlExpression":"ky_thang","label":"ky_thang","expressionType":"SQL"},"khoa"],"metrics":[{"aggregate":null,"column":null,"datasourceWarning":false,"expressionType":"SQL","hasCustomLabel":false,"label":"ROUND(CAST(SUM(so_tai_nhap)*100.0/SUM(so_luot_ra_vien)
+  AS DOUBLE), 2)","optionName":"metric_7qroicnz7qu_4c1w0ksj49p","sqlExpression":"ROUND(CAST(SUM(so_tai_nhap)*100.0/SUM(so_luot_ra_vien)
+  AS DOUBLE), 2)"}],"orderby":[["ky_thang",true],["khoa",true]],"annotation_layers":[],"row_limit":10000,"series_limit":0,"order_desc":true,"url_params":{},"custom_params":{},"custom_form_data":{},"post_processing":[{"operation":"rank","options":{"metric":"ROUND(CAST(SUM(so_tai_nhap)*100.0/SUM(so_luot_ra_vien)
+  AS DOUBLE), 2)"}}]}],"form_data":{"datasource":"9__table","viz_type":"heatmap_v2","slice_id":4,"x_axis":"ky_thang","groupby":"khoa","metric":{"aggregate":null,"column":null,"datasourceWarning":false,"expressionType":"SQL","hasCustomLabel":false,"label":"ROUND(CAST(SUM(so_tai_nhap)*100.0/SUM(so_luot_ra_vien)
+  AS DOUBLE), 2)","optionName":"metric_7qroicnz7qu_4c1w0ksj49p","sqlExpression":"ROUND(CAST(SUM(so_tai_nhap)*100.0/SUM(so_luot_ra_vien)
+  AS DOUBLE), 2)"},"adhoc_filters":[{"expressionType":"SIMPLE","subject":"nam","operator":"IN","operatorId":"IN","comparator":["2025",2024,2023],"clause":"WHERE","sqlExpression":null,"isExtra":false,"isNew":false,"datasourceWarning":false,"filterOptionName":"filter_s0gytqfq1e_ust1bkrwxj"},{"expressionType":"SIMPLE","subject":"ky","operator":"TEMPORAL_RANGE","comparator":"No
+  filter","clause":"WHERE","sqlExpression":null,"isExtra":false,"isNew":false,"datasourceWarning":false,"filterOptionName":"filter_2vkohdk6dc_to1jydpx2fp"}],"row_limit":10000,"sort_x_axis":"alpha_asc","sort_y_axis":"alpha_asc","normalize_across":"heatmap","legend_type":"continuous","linear_color_scheme":"schemeYlOrRd","xscale_interval":-1,"yscale_interval":1,"left_margin":"auto","bottom_margin":"auto","value_bounds":[null,null],"y_axis_format":"SMART_NUMBER","x_axis_time_format":"smart_date","show_legend":true,"show_percentage":true,"extra_form_data":{},"dashboards":[3],"force":false,"result_format":"json","result_type":"full"},"result_format":"json","result_type":"full"}'
+cache_timeout: null
+uuid: c9e0e7e1-cd3b-42b5-9773-a03f3b41b281
+version: 1.0.0
+dataset_uuid: 7eeeac82-ffd7-4437-a06d-a4c2b4f6c1e2

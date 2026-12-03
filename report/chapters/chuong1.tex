@@ -1,0 +1,116 @@
+\chapter{CƠ SỞ LÝ THUYẾT VÀ CÔNG NGHỆ LIÊN QUAN}
+
+\section{Đặc trưng của bài toán dữ liệu lớn}
+Bảng \ref{tab:5v} đối chiếu năm đặc trưng (5V) với thực tế của bài tập.
+
+\begin{table}[htbp]
+\centering
+\caption{Đặc trưng 5V của bài toán}\label{tab:5v}
+\begin{tabularx}{\textwidth}{L{3.6cm}Y}
+\toprule
+Đặc trưng & Biểu hiện trong bài tập \\
+\midrule
+Volume (khối lượng) & Khoảng 6 triệu dòng, 700,7 MB CSV (98,7 MB khi nén gzip) cho 6 năm của một bệnh viện giả lập. Bảng lớn nhất là xét nghiệm với 2.089.936 dòng. \\
+\addlinespace[0.5em]
+Velocity (tốc độ) & Dữ liệu bổ sung theo đợt; báo cáo theo tháng. Không cần xử lý dòng. \\
+\addlinespace[0.5em]
+Variety (đa dạng) & Bảy bảng quan hệ; văn bản tiếng Việt, mã phân loại, thời gian, tiền tệ; danh mục ICD-10 song ngữ trích từ tệp PDF. \\
+\addlinespace[0.5em]
+Veracity (độ tin cậy) & Mã bệnh ghi không chuẩn, giá trị thiếu, chi phí âm hoặc bị nhân nhiều lần, thời gian ra trước thời gian vào. \\
+\addlinespace[0.5em]
+Value (giá trị) & Theo dõi mô hình bệnh tật theo mùa, công suất giường, chất lượng điều trị qua tái nhập viện và kiểm soát chi phí. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Có cần xử lý phân tán hay không?} Xét riêng quy mô hiện tại, 700 MB hoàn toàn xử lý được trên một máy; chính phần kiểm chứng ở Chương 4 đã dùng pandas để tính lại. Hệ thống phân tán được chọn vì ba lý do: đề bài yêu cầu Hive và HDFS; dữ liệu bệnh viện tăng liên tục (thêm lịch sử, thêm cơ sở, thêm dữ liệu ảnh) và cùng một bộ HiveQL mở rộng được bằng cách thêm nút; HDFS cung cấp nhân bản khối để chịu lỗi. Báo cáo không khẳng định rằng Hive nhanh hơn công cụ đơn máy ở quy mô này.
+
+\section{Cơ sở lý thuyết, phương pháp và thuật toán}
+\subsection{Mô hình ELT với vùng dữ liệu thô và vùng đã làm sạch}
+Dữ liệu được chép nguyên trạng lên HDFS (Extract, Load), sau đó biến đổi bên trong Hive (Transform). Bảng \emph{staging} là bảng ngoài đọc trực tiếp CSV với mọi cột kiểu chuỗi; bảng chính được tạo bằng \code{INSERT ... SELECT}, trong đó dữ liệu được cắt khoảng trắng, đổi chuỗi rỗng thành NULL, ép kiểu, tách năm/tháng và chuẩn hóa mã bệnh. Cách này giữ được bản gốc để chạy lại khi quy tắc biến đổi thay đổi.
+
+\subsection{Mô hình thực thi trên YARN}
+MapReduce \cite{mapreduce} chia công việc thành pha ánh xạ và pha rút gọn trên dữ liệu phân mảnh. Apache Tez \cite{tez} tổng quát hóa mô hình đó thành đồ thị công việc DAG, tránh ghi trung gian không cần thiết giữa các pha và cho phép tái sử dụng container. Mỗi câu HiveQL trong hệ thống được biên dịch thành một DAG Tez chạy trên YARN \cite{yarn}.
+
+\subsection{Lưu trữ theo cột và cắt tỉa phân vùng}
+ORC \cite{hiveimprove} tổ chức dữ liệu thành các stripe, lưu từng cột liền nhau, kèm thống kê min/max, cho phép chỉ đọc cột cần thiết và bỏ qua khối không thỏa điều kiện; dữ liệu cùng kiểu đặt cạnh nhau cũng nén tốt hơn. Phân vùng theo \code{nam} và \code{thang} biến điều kiện lọc thời gian thành việc chọn thư mục.
+
+\subsection{SQL phân tích}
+\paragraph{ROLLUP.} \code{GROUP BY ten_benh, nam, quy, thang WITH ROLLUP} sinh đồng thời các mức tổng hợp theo tiền tố của danh sách cột \cite{datacube}. Giá trị \code{GROUPING__ID} phân biệt mức: 0 (tháng), 1 (quý), 3 (năm), 7 (toàn kỳ) và 15 (tổng mọi bệnh, bị loại).
+
+\paragraph{Hàm cửa sổ.} Khác với \code{GROUP BY}, hàm cửa sổ giữ nguyên số dòng. Ba phép \code{AVG(...) OVER} với ba mệnh đề phân hoạch cho ngay trên một dòng thời gian nằm viện trung bình theo (khoa, bệnh), theo khoa và toàn viện. \code{ROW_NUMBER} dùng để lấy đúng 10 bệnh mỗi kỳ; \code{RANK} dùng cho chi phí để các bệnh nhân bằng chi phí cùng hạng.
+
+\paragraph{Self-join cho tái nhập viện.} Gọi $A$ là tập đợt nội trú/cấp cứu đã ra viện (loại tử vong và chuyển viện), $B$ là tập mọi đợt nội trú/cấp cứu. Tỷ lệ tái nhập viện của khoa $k$ là
+\begin{equation}
+R_k = 100 \times \frac{\left|\{a \in A_k : \exists\, b \in B,\; p_b = p_a,\; b \ne a,\; t^{out}_a < t^{in}_b \le t^{out}_a + 30\text{ ngày}\}\right|}{|A_k|},
+\end{equation}
+trong đó $p$ là mã người bệnh. Đợt tái nhập có thể thuộc khoa khác; nó được tính cho khoa đã cho ra viện.
+
+\subsection{Chuẩn hóa mã ICD-10 và tra cứu}
+Thuật toán trong UDF: (1) bỏ khoảng trắng, dấu chấm, phẩy, gạch chéo, dấu \texttt{*} và dấu dao găm; (2) đổi sang chữ hoa; (3) tra khóa trong bảng băm nạp một lần từ danh mục 15.844 mã \cite{icd10}. Tra cứu có độ phức tạp trung bình $O(L)$ theo độ dài mã $L$, không phụ thuộc số mã trong danh mục. Mã không có trong danh mục trả về NULL.
+
+\subsection{Phát hiện chi phí bất thường}
+Một lượt khám bị đánh dấu nếu thỏa một trong ba quy tắc, xét theo thứ tự:
+\begin{enumerate}
+\item tổng chi phí âm;
+\item tổng chi phí khác tổng năm khoản thành phần (khám, giường, thủ thuật, xét nghiệm, thuốc);
+\item tổng chi phí lớn hơn $Q_3 + 10\,(Q_3 - Q_1)$, với tứ phân vị tính riêng theo (khoa, loại khám) bằng \code{PERCENTILE_APPROX}.
+\end{enumerate}
+Quy tắc 3 dựa trên khoảng tứ phân vị \cite{tukey} với hệ số lớn hơn nhiều giá trị thông dụng 1,5 vì phân bố chi phí y tế lệch phải mạnh. Hai quy tắc đầu là kiểm tra tính nhất quán; quy tắc thứ ba chỉ tạo danh sách cần rà soát.
+
+% Sang trang mới để tiêu đề, bảng công nghệ và mục kế tiếp không bị tách rời
+\clearpage
+\section{Công nghệ và nền tảng sử dụng}
+\begin{table}[H]
+\centering
+\caption{Công nghệ thực sự triển khai}\label{tab:congnghe}
+\begin{tabularx}{\textwidth}{L{3.7cm}L{1.8cm}Y}
+\toprule
+Công nghệ & Phiên bản & Vai trò trong hệ thống \\
+\midrule
+Hadoop HDFS \cite{hdfs} & 3.5.0 & Lưu CSV thô, bảng ORC, jar UDF, báo cáo CSV. NameNode ở \code{master}, DataNode ở ba worker. \\
+\addlinespace[0.5em]
+Hadoop YARN \cite{yarn} & 3.5.0 & Cấp phát container cho các DAG. \\
+\addlinespace[0.5em]
+Apache Hive \cite{hive,hivedoc} & 4.1.0 & Metastore, HiveServer2, HiveQL, UDF. \\
+\addlinespace[0.5em]
+Apache Tez \cite{tez} & 0.10.5 & Bộ máy thực thi của Hive. \\
+\addlinespace[0.5em]
+PostgreSQL & Ubuntu 24.04 & Lưu metadata của Hive Metastore và Superset. \\
+\addlinespace[0.5em]
+Apache Superset \cite{superset} & 4.1.2 & Dashboard BI kết nối trực tiếp HiveServer2. \\
+\addlinespace[0.5em]
+Java (OpenJDK) & 17.0.21 & Viết UDF, chạy Hadoop và Hive. \\
+\addlinespace[0.5em]
+Python, Streamlit, PyHive, hdfs & 3.12; 1.67.0; 0.7.0; 2.7.3 & Ứng dụng web điều phối pipeline; PyHive gửi HiveQL, thư viện \code{hdfs} dùng WebHDFS. \\
+\addlinespace[0.5em]
+NumPy, pandas & 2.5.5; 3.1.2 & Sinh dữ liệu; kiểm chứng độc lập. \\
+\addlinespace[0.5em]
+Docker trên WSL2 & Docker Desktop 4.101.0 & Giả lập cụm nhiều máy. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Quan hệ giữa các thành phần.} Ứng dụng Streamlit ghi tệp lên HDFS qua WebHDFS và gửi HiveQL tới HiveServer2. HiveServer2 đọc lược đồ từ Metastore (lưu trong PostgreSQL), biên dịch truy vấn thành DAG Tez và xin tài nguyên từ YARN; các container đọc, ghi khối trên DataNode. Superset truy vấn cùng HiveServer2 nên dashboard luôn đọc đúng dữ liệu pipeline vừa tạo.
+
+\clearpage
+\section{Lý do lựa chọn giải pháp}
+\begin{longtable}{L{3.4cm}L{3.2cm}L{7.5cm}}
+\caption{Lựa chọn công nghệ, phương án thay thế và đánh đổi}\label{tab:lydo}\\
+\toprule Quyết định & Phương án khác & Lý do và đánh đổi \\ \midrule \endfirsthead
+\toprule Quyết định & Phương án khác & Lý do và đánh đổi \\ \midrule \endhead
+Hive trên Tez & Spark SQL; RDBMS & Đề bài yêu cầu Hive; HiveQL, ORC, phân vùng và UDF có sẵn. Đánh đổi: độ trễ truy vấn cao hơn cơ sở dữ liệu OLAP chuyên dụng. \\
+\addlinespace[0.5em]
+ORC + SNAPPY & CSV; Parquet; ORC + ZLIB & ORC tích hợp tốt với Hive; SNAPPY nén và giải nén nhanh, tỷ lệ nén thấp hơn ZLIB. \\
+\addlinespace[0.5em]
+UDF viết bằng Java & Python qua \code{TRANSFORM} & Các nút worker của cụm không có Python; UDF Java được gọi như hàm SQL thông thường và đóng gói kèm danh mục trong một jar. Đánh đổi: phải biên dịch. UDF dùng lớp \code{UDF} cũ (trình biên dịch cảnh báo deprecated); bản mới nên dùng \code{GenericUDF}. \\
+\addlinespace[0.5em]
+Phân vùng (năm, tháng) & Phân vùng theo khoa; không phân vùng & Phân tích và báo cáo đều theo thời gian; khoảng 72 phân vùng giữ số tệp ở mức vừa phải. \\
+\addlinespace[0.5em]
+Superset & Metabase & Hỗ trợ Hive qua PyHive, có sẵn heatmap, bảng và bộ lọc. Đánh đổi: cấu hình biểu đồ phức tạp hơn. \\
+\addlinespace[0.5em]
+Bảng kết quả \code{db_*} & Truy vấn view trực tiếp & Biểu đồ đọc bảng ORC nhỏ thay vì tính lại phép nối. Đánh đổi: phải làm mới sau khi nạp thêm. \\
+\addlinespace[0.5em]
+Streamlit để vận hành & Dòng lệnh & Người dùng nạp dữ liệu, theo dõi nhật ký, tạo báo cáo mà không cần gõ lệnh. Streamlit bổ sung chứ không thay Superset. \\
+\bottomrule
+\end{longtable}

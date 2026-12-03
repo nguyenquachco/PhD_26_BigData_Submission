@@ -1,0 +1,8 @@
+# Thư viện của ứng dụng mẫu (setup-client.sh đã cài sẵn vào ../../.venv; file này để cài lại ở nơi khác: pip install -r requirements.txt)
+streamlit
+pandas
+numpy
+hdfs                          # WebHDFS: đọc/ghi HDFS không cần cài Hadoop
+pyhive[hive_pure_sasl]==0.7.0 # nối HiveServer2; bản "pure_sasl" không cần biên dịch
+thrift==0.20.0                # PyHive 0.7.0 chạy ổn với thrift 0.20
+setuptools<81                 # PyHive còn dùng pkg_resources, đã bị gỡ khỏi setuptools từ bản 81

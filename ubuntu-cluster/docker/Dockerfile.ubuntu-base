@@ -1,0 +1,24 @@
+# =============================================================================
+# Dockerfile.ubuntu-base - Image chỉ gồm hệ điều hành Ubuntu (không cài thêm gói nào):
+# giống máy vừa cài xong Ubuntu. Mọi phần mềm (curl, ssh, Java, Hadoop...) do các script
+# trong ../scripts cài sau, nên các script chạy được cả trên máy Ubuntu thật, không phụ thuộc Docker.
+# =============================================================================
+
+# ARG: biến chỉ có hiệu lực lúc BUILD, đặt ở trước FROM để dùng được trong FROM.
+# Mặc định 24.04 (Ubuntu LTS mới, hỗ trợ lâu dài); đổi bằng: docker build --build-arg UBUNTU_VERSION=22.04 ...
+ARG UBUNTU_VERSION=24.04
+
+# FROM: image gốc, kéo từ Docker Hub. Mọi lớp (layer) của Ubuntu đã có trong đó.
+FROM ubuntu:${UBUNTU_VERSION}
+
+# ENV PATH: đặt PATH của MỌI tiến trình trong container ngay từ lúc tạo, kể cả `docker exec -it TÊN bash` bằng root và các lệnh
+# `docker exec TÊN lệnh` không qua shell đăng nhập (những chỗ /etc/profile.d và ~/.bashrc không được nạp). Nhờ vậy gõ tên script
+# (vd. setup-master.sh) ở bất kỳ thư mục nào là chạy được. Thư mục /opt/cluster-scripts do create-container.sh chép script vào.
+# Viết ${PATH} để NỐI vào PATH mặc định của Ubuntu thay vì ghi đè nó. (Shell đăng nhập như `su -` hoặc ssh đặt lại PATH nên
+# vẫn dựa vào /etc/profile.d/cluster-scripts.sh do create-container.sh và save_env tạo.)
+ENV PATH="/opt/cluster-scripts:${PATH}"
+
+# CMD: lệnh chạy mặc định khi container khởi động mà không chỉ định lệnh khác. Ở đây là bash.
+# (Dạng mảng JSON "exec form" chạy trực tiếp, không bọc thêm shell.) Ghi chú: container sẽ tắt khi bash thoát;
+# vì vậy create-container.sh chạy với -dit để bash luôn có terminal và không tự thoát.
+CMD ["bash"]

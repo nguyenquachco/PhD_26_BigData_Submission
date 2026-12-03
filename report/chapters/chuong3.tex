@@ -1,0 +1,171 @@
+\chapter{XÂY DỰNG VÀ TRIỂN KHAI HỆ THỐNG}
+
+\section{Môi trường thực nghiệm}
+Hệ thống chạy trên \textbf{một máy vật lý}; cụm nhiều nút là giả lập bằng container, nên các nút chia sẻ cùng CPU, RAM và đĩa.
+\begin{table}[htbp]
+\centering
+\caption{Cấu hình môi trường}\label{tab:moitruong}
+\begin{tabularx}{\textwidth}{L{4.2cm}Y}
+\toprule
+Thành phần & Cấu hình \\ \midrule
+CPU & Intel Core i7-12700H; 10 CPU logic cấp cho WSL2 \\
+RAM cấp cho WSL2 & khoảng 12 GB (11.963 MB), swap 4 GB \\
+Đĩa & ổ ảo khoảng 1 TB, còn trống khoảng 920 GB \\
+Hệ điều hành container & Ubuntu 24.04 \\
+Mạng & mạng Docker \code{hadoopnet}, dải 172.30.0.0/24 \\
+HDFS & hệ số nhân bản 2, kích thước khối 128 MB, 3 DataNode \\
+YARN & 3 NodeManager, mỗi nút 3.072 MB và 4 vcore (tổng 9 GB, 12 vcore); Capacity Scheduler; container nhỏ nhất 256 MB \\
+Hive/Tez & container Tez 1.024 MB, heap 768 MB \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Thiết kế cụm máy}\label{tab:cum}
+\begin{tabularx}{\textwidth}{llY L{3.4cm}}
+\toprule
+Máy & Địa chỉ IP & Vai trò & Cổng mở ra máy chủ \\ \midrule
+\code{master} & 172.30.0.10 & NameNode, ResourceManager, JobHistory & 9870, 8088, 19888 \\
+\code{worker1..3} & 172.30.0.11--13 & DataNode, NodeManager & -- \\
+\code{postgres} & 172.30.0.20 & PostgreSQL cho Metastore và Superset & -- \\
+\code{hiveserver2} & 172.30.0.30 & Hive Metastore, HiveServer2 & 10000, 10002 \\
+\code{superset} & 172.30.0.40 & Apache Superset & 8089 (trong cụm 8088) \\
+\code{client} & 172.30.0.50 & Mã nguồn, Streamlit, Python & 2222, 8501--8510, 8080 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{images/docker.png}
+\caption{Tám container của cụm trên Docker Desktop}\label{fig:docker}
+\end{figure}
+
+\paragraph{Bài học về tài nguyên.} Khi WSL2 chỉ được cấp khoảng 10 GB, trong khi YARN được phép dùng 9 GB, lần nạp đầy đủ làm máy gần như treo và tiến trình bị hệ điều hành dừng. Sau khi tăng RAM cho WSL2 lên khoảng 12 GB, quy trình chạy trọn vẹn. Cần cộng cả bộ nhớ của các dịch vụ nền khi cấu hình tài nguyên YARN trên một máy giả lập cụm.
+
+\section{Xây dựng các thành phần}
+\subsection{Cấu trúc mã nguồn}
+\begin{table}[htbp]
+\centering
+\caption{Cấu trúc mã nguồn dự án}\label{tab:ma}
+\begin{tabularx}{\textwidth}{L{6cm}Y}
+\toprule Đường dẫn & Chức năng \\ \midrule
+\code{data_gen/} & Bộ sinh dữ liệu và danh mục ICD-10 \\
+\code{udf_java/} & UDF, unit test, script biên dịch và đóng gói \\
+\code{create_tables.hql}, \code{load_data.hql} & Tạo bảng; nạp staging sang ORC \\
+\code{top10_diseases.hql} và ba tệp phân tích khác & Bốn phân tích, mỗi tệp tạo một view \\
+\code{null_rate.hql}, \code{abnormal_costs.hql} & Kiểm tra chất lượng \\
+\code{dashboard_tables.hql} & Bảng tổng hợp cho Superset \\
+\code{monthly_report.hql}, \code{monthly_report.py} & Báo cáo tháng \\
+\code{hive_utils.py} & Kết nối Hive/HDFS, chạy script, pipeline nạp \\
+\code{streamlit_app.py}, \code{run.sh} & Ứng dụng web và script khởi chạy \\
+\code{ubuntu-cluster/} & Script dựng và khởi động cụm \\
+\code{dashboard_export/} & Cấu hình dashboard xuất từ Superset (YAML) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Hàm UDF chuyển mã ICD-10}
+Lớp \code{IcdVn} đọc \code{icd10_vi.csv} đóng gói trong jar một lần khi được nạp, lưu vào mảng và bảng băm. Hai chữ ký \code{evaluate} cho phép gọi \code{icd_vn(ma)} (trả tên bệnh tiếng Việt) và \code{icd_vn(ma, 'ma')} (trả mã chuẩn hóa). Hàm trả tên ở đúng mức mã: mã ba ký tự cho tên nhóm bệnh, mã chi tiết cho tên bệnh cụ thể.
+\begin{lenh}
+CREATE FUNCTION benh_vien_demo.icd_vn AS 'IcdVn'
+  USING JAR 'hdfs://master:9000/user/hadoop/udf/icd-vn-udf.jar';
+SELECT icd_vn(' i21,9 ');        -- Nhồi máu cơ tim cấp tính, không xác định
+SELECT icd_vn(' i21,9 ', 'ma');  -- I21.9
+\end{lenh}
+
+\subsection{Các script HiveQL}
+Các script tuân theo quy ước chung: câu lệnh ngăn cách bằng dấu chấm phẩy, chú thích tiếng Việt không chứa dấu này, tên cơ sở dữ liệu đặt bằng biến. Nhờ vậy \code{hive_utils.run_script} tách được câu lệnh và chạy trên một phiên PyHive, đồng thời cùng tệp đó vẫn chạy được bằng Beeline. Đoạn nạp bảng nhập viện áp dụng một mẫu cho mọi cột:
+\begin{lenh}
+INSERT OVERWRITE TABLE nhap_vien PARTITION (nam, thang)
+SELECT NULLIF(TRIM(ma_luot_kham), ''), ...,
+       icd_vn(ma_icd_chinh),          -- cột ten_benh_vn
+       YEAR(thoi_gian_vao), MONTH(thoi_gian_vao)
+FROM stg_nhap_vien;
+\end{lenh}
+(Đoạn trên rút gọn; mã đầy đủ của các truy vấn phân tích nằm ở Phụ lục B.)
+
+Một số vấn đề thực tế đã gặp và cách giải quyết:
+\begin{itemize}
+\item \code{OpenCSVSerde} cần các thư viện opencsv trong container Tez: dùng \code{ADD JAR} từ HDFS.
+\item \code{GROUPING()} trong view có \code{ROLLUP} lỗi khi mở rộng view: thay bằng \code{GROUPING__ID}.
+\item Gộp tỷ lệ NULL của bảy bảng trong một câu vượt giới hạn bộ đếm của Tez: mỗi bảng một câu \code{INSERT}.
+\end{itemize}
+
+\subsection{Ứng dụng điều phối, xử lý lỗi và nhật ký}
+\code{streamlit_app.py} chạy tác vụ dài ở luồng nền, giữ tối đa 500 dòng nhật ký, rút gọn thông báo lỗi của Hive và khóa không cho hai tác vụ chạy đồng thời. Tệp tải lên tối đa 250 MB mỗi tệp và 2 GB mỗi thư mục vì được giữ trong RAM của máy chủ ứng dụng.
+
+\section{Cài đặt pipeline và giao diện}
+\subsection{Trình tự chạy toàn hệ thống}
+\begin{enumerate}
+\item Khởi động \code{postgres}, \code{master}, các \code{worker}, \code{hiveserver2}, \code{superset}.
+\item Trên \code{client}: \code{./run.sh}, mở \code{http://localhost:8501}.
+\item Chọn thư mục dữ liệu, đặt tên cơ sở dữ liệu, bấm \emph{Nạp}.
+\item Mở Superset tại \code{http://localhost:8089}, mở dashboard.
+\item Tạo hoặc tải báo cáo tháng từ ứng dụng.
+\end{enumerate}
+
+\subsection{Giao diện ứng dụng}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.72\textwidth]{images/app_thong_tin.png}
+\caption{Thông tin cơ sở dữ liệu: danh sách 25 bảng và view, cấu trúc cột của từng bảng}\label{fig:app-info}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.72\textwidth]{images/app_nap.png}
+\caption{Chọn thư mục dữ liệu: 61 tệp CSV nén gzip, 94,2 MB (tính theo $2^{20}$ byte)}\label{fig:app-load}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.75\textwidth]{images/app_nhat_ky.png}
+\caption{Nhật ký thực hiện khi nạp: kiểm tra bảng và UDF, đưa 61 tệp lên HDFS}\label{fig:app-log}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=0.8\textwidth]{images/app_bao_cao.png}
+\caption{Báo cáo tháng 12/2026 do bộ hẹn giờ tự tạo lúc 09:12, được nén thành tệp ZIP để tải về}\label{fig:app-report}
+\end{figure}
+
+\subsection{Báo cáo tháng tự động}
+\code{monthly_report.hql} ghi bốn thư mục CSV bằng \code{INSERT OVERWRITE DIRECTORY}: tổng quan theo khoa, top 10 bệnh, tỷ lệ tái nhập viện, ba người bệnh chi phí cao nhất mỗi khoa. Ứng dụng thêm dòng tiêu đề, mã BOM và nén ZIP để tải về. Bộ hẹn giờ cho chạy đầu tháng (báo cáo tháng trước), cuối tháng hoặc ngày tùy chọn; nó \textbf{chỉ hoạt động khi ứng dụng đang chạy}. Giờ hẹn và dấu thời gian trong nhật ký dùng múi giờ Việt Nam, trong khi các container chạy giờ UTC. Tỷ lệ tái nhập viện trong báo cáo tháng tính cho các lượt đã ra viện có thời điểm nhập viện thuộc tháng đó.
+
+\subsection{Dashboard Superset}
+Superset kết nối trực tiếp HiveServer2 bằng chuỗi \nolinkurl{hive://hadoop@hiveserver2:10000/default}.
+\begin{figure}[htbp]\centering
+\includegraphics[width=\textwidth]{images/dashboard.png}
+\caption{Dashboard y tế: bệnh phổ biến theo thời gian, heatmap tái nhập viện (đang lọc 2023--2025), thời gian nằm viện và bảng cảnh báo chi phí}\label{fig:dashboard}
+\end{figure}
+
+\subsection{Xuất cấu hình dashboard}\label{sec:dashexport}
+Cấu hình dashboard được xuất từ Superset, gồm kết nối Hive, bốn dataset, bốn biểu đồ và bố cục dashboard dưới dạng tệp YAML. Bản giải nén nằm ở thư mục \code{dashboard_export/} của dự án; bản đóng gói nộp kèm báo cáo là \nolinkurl{report/code/dashboard_export.zip}. Để khôi phục, trong Superset chọn \emph{Dashboards}, bấm \emph{Import} và chọn tệp ZIP này; dữ liệu không nằm trong tệp nên cần nạp cơ sở dữ liệu \code{benh_vien_demo} trước.
+
+\subsection{Truy vấn kiểm chứng}
+\begin{lenh}
+SHOW PARTITIONS benh_vien_demo.nhap_vien;          -- 72 phân vùng
+DESCRIBE FORMATTED benh_vien_demo.nhap_vien;       -- InputFormat ORC
+SELECT COUNT(*) FROM benh_vien_demo.nhap_vien;     -- 599951
+SELECT ly_do, COUNT(*) FROM benh_vien_demo.kq_chi_phi_bat_thuong
+GROUP BY ly_do;
+\end{lenh}
+
+\section{Hướng dẫn tái lập}
+\begin{enumerate}
+\item Dựng cụm (trên WSL2 hoặc Linux có Docker):
+\begin{lenh}
+cd ubuntu-cluster/docker && ./build-image.sh && ./create-cluster.sh 3
+# trong từng container: chạy setup-<vai trò>.sh rồi start-<vai trò>.sh
+\end{lenh}
+\item Chuẩn bị Python và biên dịch UDF:
+\begin{lenh}
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# trên máy hiveserver2 (có JDK và thư viện Hive):
+bash udf_java/build.sh
+\end{lenh}
+\item Sinh dữ liệu (xóa thư mục cũ vì bộ sinh chỉ ghi thêm):
+\begin{lenh}
+rm -rf medical_data/benh_vien_demo
+.venv/bin/python data_gen/gen_medical_data.py --patients 55000 --visits 600000 \
+    --start 2021-01-01 --end 2026-12-31 --gzip
+\end{lenh}
+Bộ dữ liệu dùng trong báo cáo sinh bằng lệnh trên (hạt giống mặc định 42) trong môi trường \emph{không cài thư viện Faker}; sinh lại như vậy cho cả 61 tệp có nội dung sau giải nén giống hệt tệp trên HDFS. Có Faker thì địa chỉ chi tiết hơn và chuỗi số ngẫu nhiên thay đổi.
+\item Chạy \code{./run.sh}, nạp thư mục, mở Superset và nhập dashboard từ \nolinkurl{report/code/dashboard_export.zip} (Mục \ref{sec:dashexport}), hoặc tạo lại theo Bảng \ref{tab:chart}.
+\item Dừng: \code{Ctrl+C} cho ứng dụng; \code{start-<vai trò>.sh stop} cho từng dịch vụ. Chạy lại: bấm \emph{Xóa} cơ sở dữ liệu hoặc nạp đè.
+\end{enumerate}
